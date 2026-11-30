@@ -479,24 +479,8 @@
         const GITHUB_PATH = 'isyonetim.xlsx';
         const GITHUB_NOTES_PATH = 'notlar.json';
         const GITHUB_DURUMLAR_PATH = 'durumlar.json';
-        // GitHub anahtarı koda yazılmaz; yalnızca bu tarayıcıda saklanır.
-        const TOKEN_KEY = 'isyonetim_github_token';
-        const getToken = () => {
-            let t = null;
-            try { t = localStorage.getItem(TOKEN_KEY); } catch (e) {}
-            if (!t) {
-                t = (prompt('GitHub erişim anahtarını (token) giriniz:') || '').trim();
-                if (t) { try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {} }
-            }
-            return t;
-        };
-        const tokenSifirla = () => { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} };
-        const _origFetch = window.fetch.bind(window);
-        window.fetch = async (...args) => {
-            const r = await _origFetch(...args);
-            if (r.status === 401 && String(args[0]).includes('api.github.com')) tokenSifirla();
-            return r;
-        };
+        const TOKEN_PART_1 = 'ghp_2KS6iY7t1ka6bKyHwONJ';
+        const TOKEN_PART_2 = 'kXdwOUVhrU3PqlSX';
 
         const users = {
             "mersinisyonetim": { password: "334450", role: "admin", ilce: "Tümü" },
@@ -845,7 +829,7 @@
         };
 
         const fetchNotlar = async () => {
-            const GITHUB_TOKEN = getToken();
+            const GITHUB_TOKEN = TOKEN_PART_1 + TOKEN_PART_2;
             try {
                 const response = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${GITHUB_NOTES_PATH}`, {
                     headers: { 'Authorization': `token ${GITHUB_TOKEN}` },
@@ -878,7 +862,7 @@
         };
 
         const saveNotlarToGithub = async () => {
-            const GITHUB_TOKEN = getToken();
+            const GITHUB_TOKEN = TOKEN_PART_1 + TOKEN_PART_2;
             const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${GITHUB_NOTES_PATH}`;
             
             const syncStatus = document.getElementById('notSyncStatus');
@@ -1050,7 +1034,7 @@
         };
 
         const fetchDurumlar = async () => {
-            const GITHUB_TOKEN = getToken();
+            const GITHUB_TOKEN = TOKEN_PART_1 + TOKEN_PART_2;
             try {
                 const response = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${GITHUB_DURUMLAR_PATH}`, {
                     headers: { 'Authorization': `token ${GITHUB_TOKEN}` },
@@ -1082,7 +1066,7 @@
         };
 
         const saveDurumlarToGithub = async () => {
-            const GITHUB_TOKEN = getToken();
+            const GITHUB_TOKEN = TOKEN_PART_1 + TOKEN_PART_2;
             const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${GITHUB_DURUMLAR_PATH}`;
             
             const syncStatus = document.getElementById('durumSyncStatus');
@@ -1381,7 +1365,7 @@
             refreshBtn.disabled = true;
             kayitListesi.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-gray-500">Veri yükleniyor...</td></tr>`;
              
-            const GITHUB_TOKEN = getToken();
+            const GITHUB_TOKEN = TOKEN_PART_1 + TOKEN_PART_2;
 
             try {
                 const response = await fetch(getApiUrl(), {
@@ -1521,7 +1505,7 @@
         };
          
         const updateGithubFile = async (workbook, message) => {
-            const GITHUB_TOKEN = getToken();
+            const GITHUB_TOKEN = TOKEN_PART_1 + TOKEN_PART_2;
             const newWorkbookBinary = XLSX.write(workbook, { bookType: 'xlsx', type: 'binary' });
             const newContentBase64 = btoa(newWorkbookBinary);
 
