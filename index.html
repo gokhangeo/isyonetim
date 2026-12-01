@@ -106,7 +106,7 @@
     </div>
 
     <div id="main-app-wrapper">
-        <div class="container mx-auto p-2 sm:p-4 lg:p-8">
+        <div class="w-full p-2 sm:p-3 lg:p-4">
 
             <header class="bg-fb-blue text-white p-4 rounded-t-lg shadow-lg grid grid-cols-1 md:grid-cols-3 items-center gap-2 md:gap-4">
                 <h1 class="text-lg sm:text-2xl font-bold text-center md:text-left"><i class="fa-solid fa-map-location-dot mr-2"></i>Kadastro İş Yönetim Sistemi</h1>
@@ -318,6 +318,11 @@
                 <div>
                     <div class="flex flex-wrap justify-between items-center gap-4">
                         <h3 class="text-lg font-semibold text-fb-blue border-b-2 border-fb-yellow pb-2 mb-4 flex-grow">İş Listesi</h3>
+                        <div class="relative w-full sm:w-72 mb-4">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+                            <input type="search" id="isListesiArama" placeholder="Kayıt no, iş, personel, birim ara..." class="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-fb-blue focus:border-fb-blue">
+                        </div>
+                        <span id="isListesiSayac" class="text-sm font-semibold text-fb-blue mb-4"></span>
                         <div id="syncStatus" class="flex items-center text-sm text-gray-600">
                             <span id="statusDot" class="status-dot status-idle"></span>
                             <span id="statusText">Başlatılıyor...</span>
@@ -2074,14 +2079,42 @@
         });
         workloadYearFilter.addEventListener('change', personelIsYukuGuncelle); 
         workloadIsTuruFilter.addEventListener('change', personelIsYukuGuncelle); 
+        [workloadUnitFilter, workloadYearFilter, workloadIsTuruFilter, workloadMonthFilter].forEach(el => el && el.addEventListener('change', () => kayitListesiniGuncelle()));
+        document.getElementById('isListesiArama').addEventListener('input', () => kayitListesiniGuncelle());
 
         document.getElementById('tarih').addEventListener('change', renderPersonelDropdown);
         document.getElementById('isTuru').addEventListener('change', renderPersonelDropdown);
         document.getElementById('birim').addEventListener('change', renderPersonelDropdown);
 
+        // İş listesini iş yükü filtrelerine ve aramaya göre süz
+        const isListesiFiltrele = (liste) => {
+            const birim = workloadUnitFilter ? workloadUnitFilter.value : '';
+            const yil = workloadYearFilter ? workloadYearFilter.value : '';
+            const isTuru = workloadIsTuruFilter ? workloadIsTuruFilter.value : '';
+            const aylar = typeof getSelectedWorkloadMonths === 'function' ? getSelectedWorkloadMonths() : [];
+            const aramaEl = document.getElementById('isListesiArama');
+            const arama = (aramaEl ? aramaEl.value : '').toLocaleLowerCase('tr-TR').trim();
+            return liste.filter(kayit => {
+                if (birim && kayit.Birim !== birim) return false;
+                if (isTuru && kayit.İş !== isTuru) return false;
+                if (yil || aylar.length) {
+                    if (!kayit.Tarih) return false;
+                    const d = typeof kayit.Tarih === 'number' ? new Date(Math.round((kayit.Tarih - 25569) * 86400 * 1000)) : new Date(kayit.Tarih);
+                    if (isNaN(d)) return false;
+                    if (yil && d.getFullYear().toString() !== yil) return false;
+                    if (aylar.length && !aylar.includes(d.toLocaleString('tr-TR', { month: 'long' }))) return false;
+                }
+                if (arama && !Object.values(kayit).some(v => String(v ?? '').toLocaleLowerCase('tr-TR').includes(arama))) return false;
+                return true;
+            });
+        };
+
         const kayitListesiniGuncelle = () => {
             kayitListesi.innerHTML = '';
-            const sortedKayitlar = [...tumKayitlar].sort((a, b) => {
+            const filtreliKayitlar = isListesiFiltrele(tumKayitlar);
+            const sayac = document.getElementById('isListesiSayac');
+            if (sayac) sayac.textContent = `${filtreliKayitlar.length} kayıt`;
+            const sortedKayitlar = [...filtreliKayitlar].sort((a, b) => {
                 const dateA = a.Tarih ? new Date(a.Tarih.split('.').reverse().join('-')) : new Date(0);
                 const dateB = b.Tarih ? new Date(b.Tarih.split('.').reverse().join('-')) : new Date(0);
                 if (isNaN(dateA.getTime())) return 1;
@@ -2090,7 +2123,7 @@
             });
 
             if (sortedKayitlar.length === 0) {
-                kayitListesi.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-gray-500">Henüz kayıt eklenmemiş.</td></tr>`;
+                kayitListesi.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-gray-500">${tumKayitlar.length ? 'Seçilen filtrelere / aramaya uygun kayıt yok.' : 'Henüz kayıt eklenmemiş.'}</td></tr>`;
                 return;
             }
             let tableHtml = '';
@@ -2265,12 +2298,12 @@
             document.getElementById('tabIsyonetim').classList.toggle('active', !megsis);
             document.getElementById('tabMegsis').classList.toggle('active', megsis);
             const f = document.getElementById('megsisFrame');
-            if (megsis && !f.getAttribute('src')) f.src = MEGSIS_URL;
+            if (megsis && !f.getAttribute('src')) f.src = MEGSIS_URL + '?v=' + Date.now();
             if (!megsis) megsisVerisiniYukle();
         };
         window.megsisBasvuruAc = (no) => {
             const f = document.getElementById('megsisFrame');
-            if (!f.getAttribute('src')) f.src = MEGSIS_URL + '?basvuru=' + encodeURIComponent(no);
+            if (!f.getAttribute('src')) f.src = MEGSIS_URL + '?v=' + Date.now() + '&basvuru=' + encodeURIComponent(no);
             else f.contentWindow.postMessage({ tip: 'basvuruAc', no }, '*');
             window.uygulamaSekmesi('megsis');
         };
@@ -2280,9 +2313,14 @@
         window.kayitGoster = (no) => {
             no = String(no || '').replace('#','').trim();
             window.uygulamaSekmesi('isyonetim');
-            const satir = kayitListesi.querySelector(`tr[data-kayit="${CSS.escape(no)}"]`);
+            let satir = kayitListesi.querySelector(`tr[data-kayit="${CSS.escape(no)}"]`);
+            if (!satir && tumKayitlar.length && document.getElementById('isListesiArama').value) {
+                document.getElementById('isListesiArama').value = no; kayitListesiniGuncelle();
+                satir = kayitListesi.querySelector(`tr[data-kayit="${CSS.escape(no)}"]`);
+            }
             if (!satir) {
                 if (!tumKayitlar.length) { bekleyenKayit = no; return; }
+                if (tumKayitlar.some(k => String(k['Kayıt No'] || '').trim() === no)) { window.showInfoModal(no + ' numaralı kayıt, iş yükündeki Birim/Yıl/Ay/İş Türü seçimi nedeniyle listede gizli. Filtreleri değiştirip tekrar deneyin.', true); return; }
                 window.showInfoModal(no + ' numaralı kayıt iş listesinde bulunamadı.', true); return;
             }
             vurguluKayit = no;
