@@ -77,6 +77,11 @@
         .not-item { transition: all 0.2s ease-in-out; border-left: 4px solid transparent; }
         .not-item:hover { background-color: #f3f4f6; }
         .not-item.active { background-color: #ebf8ff; border-left-color: var(--fb-yellow); }
+        .app-tab{background:#fff;color:#002d72;font-weight:700;padding:.5rem 1rem;border-radius:.5rem;box-shadow:0 1px 3px rgba(0,0,0,.15);transition:all .2s}
+        .app-tab:hover{background:#fef3c7}
+        .app-tab.active{background:#ffed00;color:#002d72}
+        .megsis-link{color:#002d72;text-decoration:underline;cursor:pointer;font-weight:700}
+        .megsis-link:hover{color:#b45309}
     </style>
 </head>
 <body class="bg-gray-100 font-sans">
@@ -120,7 +125,12 @@
                 </div>
             </header>
 
-            <main class="bg-white p-2 sm:p-6 lg:p-8 rounded-lg shadow-lg mt-4">
+            <nav id="appTabs" class="flex gap-2 mt-3">
+                <button id="tabIsyonetim" onclick="window.uygulamaSekmesi('isyonetim')" class="app-tab active"><i class="fa-solid fa-list-check mr-2"></i>İş Yönetimi</button>
+                <button id="tabMegsis" onclick="window.uygulamaSekmesi('megsis')" class="app-tab"><i class="fa-solid fa-folder-tree mr-2"></i>MEGSİS İş Takip</button>
+            </nav>
+
+            <main id="isyonetimView" class="bg-white p-2 sm:p-6 lg:p-8 rounded-lg shadow-lg mt-4">
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
                     <div class="lg:col-span-2 bg-gray-50 p-4 rounded-lg border shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div class="sm:col-span-2"><h3 class="text-lg font-semibold text-fb-blue border-b-2 border-fb-yellow pb-2 mb-4">Yeni İş Kaydı</h3></div>
@@ -340,6 +350,10 @@
                     <button id="excelAktarBtn" class="btn-secondary py-2 px-5 rounded-lg shadow-md"><i class="fa-solid fa-file-excel mr-2"></i>Excel'e İndir</button>
                 </footer>
             </main>
+
+            <div id="megsisView" class="hidden mt-4 bg-white rounded-lg shadow-lg overflow-hidden">
+                <iframe id="megsisFrame" title="MEGSİS İş Takip" class="w-full border-0" style="height:calc(100vh - 160px);min-height:600px"></iframe>
+            </div>
 
         </div>
     </div>
@@ -2083,7 +2097,7 @@
                 const originalIndex = tumKayitlar.findIndex(item => item['Kayıt No'] === kayit['Kayıt No']);
                 const row = `
                     <tr class="hover:bg-fb-yellow hover:bg-opacity-20">
-                        <td class="px-3 py-3 text-sm font-medium text-gray-900 truncate">${kayit['Kayıt No'] || ''}</td>
+                        <td class="px-3 py-3 text-sm font-medium text-gray-900 truncate">${megsisBasvurulari.has(String(kayit['Kayıt No'] || '').trim()) ? `<a class="megsis-link" title="MEGSİS'te başvuruyu aç" onclick="window.megsisBasvuruAc('${String(kayit['Kayıt No']).trim()}')">${kayit['Kayıt No']} <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></a>` : (kayit['Kayıt No'] || '')}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 truncate">${kayit.Tarih || ''}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 truncate">${kayit.Birim || ''}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 truncate text-center">${kayit['Parsel Sayısı'] || ''}</td>
@@ -2229,9 +2243,40 @@
             }
         };
          
+        // ===== MEGSİS entegrasyonu =====
+        const MEGSIS_URL = 'https://gokhangeo.github.io/megsis/';
+        var megsisBasvurulari = new Set();
+        const megsisVerisiniYukle = async () => {
+            try {
+                const res = await fetch(MEGSIS_URL + 'data.json?t=' + Date.now(), { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                const liste = Array.isArray(data) ? data : [...(data.megsis || []), ...(data.ebys || [])];
+                megsisBasvurulari = new Set(liste.map(i => String(i.basvuruNo || '').replace('#','').trim()).filter(Boolean));
+                if (typeof kayitListesiniGuncelle === 'function' && tumKayitlar.length) kayitListesiniGuncelle();
+            } catch (e) { console.warn('MEGSİS verisi okunamadı', e); }
+        };
+        window.uygulamaSekmesi = (sekme) => {
+            const megsis = sekme === 'megsis';
+            document.getElementById('isyonetimView').classList.toggle('hidden', megsis);
+            document.getElementById('megsisView').classList.toggle('hidden', !megsis);
+            document.getElementById('tabIsyonetim').classList.toggle('active', !megsis);
+            document.getElementById('tabMegsis').classList.toggle('active', megsis);
+            const f = document.getElementById('megsisFrame');
+            if (megsis && !f.getAttribute('src')) f.src = MEGSIS_URL;
+            if (!megsis) megsisVerisiniYukle();
+        };
+        window.megsisBasvuruAc = (no) => {
+            const f = document.getElementById('megsisFrame');
+            if (!f.getAttribute('src')) f.src = MEGSIS_URL + '?basvuru=' + encodeURIComponent(no);
+            else f.contentWindow.postMessage({ tip: 'basvuruAc', no }, '*');
+            window.uygulamaSekmesi('megsis');
+        };
+        megsisVerisiniYukle();
         initAnimatedBackground();
         checkLoginStatus();
     });
+
     </script>
 </body>
 </html>
