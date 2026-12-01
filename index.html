@@ -81,6 +81,7 @@
         .app-tab:hover{background:#fef3c7}
         .app-tab.active{background:#ffed00;color:#002d72}
         .megsis-link{color:#002d72;text-decoration:underline;cursor:pointer;font-weight:700}
+        tr.kayit-vurgu td{background:#ffed00 !important;color:#002d72 !important;font-weight:700}
         .megsis-link:hover{color:#b45309}
     </style>
 </head>
@@ -2096,8 +2097,8 @@
             sortedKayitlar.forEach((kayit) => {
                 const originalIndex = tumKayitlar.findIndex(item => item['Kayıt No'] === kayit['Kayıt No']);
                 const row = `
-                    <tr class="hover:bg-fb-yellow hover:bg-opacity-20">
-                        <td class="px-3 py-3 text-sm font-medium text-gray-900 truncate">${megsisBasvurulari.has(String(kayit['Kayıt No'] || '').trim()) ? `<a class="megsis-link" title="MEGSİS'te başvuruyu aç" onclick="window.megsisBasvuruAc('${String(kayit['Kayıt No']).trim()}')">${kayit['Kayıt No']} <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></a>` : (kayit['Kayıt No'] || '')}</td>
+                    <tr data-kayit="${String(kayit['Kayıt No'] || '').trim()}" class="${vurguluKayit && vurguluKayit === String(kayit['Kayıt No'] || '').trim() ? 'kayit-vurgu ' : ''}hover:bg-fb-yellow hover:bg-opacity-20">
+                        <td class="px-3 py-3 text-sm font-medium text-gray-900 truncate">${megsisBasvurulari.has(String(kayit['Kayıt No'] || '').trim()) ? `<a class="megsis-link" title="MEGSİS'te başvuruyu aç" onclick="window.megsisBasvuruAc('${String(kayit['Kayıt No']).trim()}')">${kayit['Kayıt No']}</a>` : (kayit['Kayıt No'] || '')}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 truncate">${kayit.Tarih || ''}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 truncate">${kayit.Birim || ''}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 truncate text-center">${kayit['Parsel Sayısı'] || ''}</td>
@@ -2110,6 +2111,7 @@
                 tableHtml += row;
             });
             kayitListesi.innerHTML = tableHtml;
+            if (bekleyenKayit) { const k = bekleyenKayit; bekleyenKayit = null; setTimeout(() => window.kayitGoster(k), 100); }
         };
          
         window.sil = (index) => {
@@ -2272,6 +2274,27 @@
             else f.contentWindow.postMessage({ tip: 'basvuruAc', no }, '*');
             window.uygulamaSekmesi('megsis');
         };
+        // MEGSİS'ten gelen kayıt gösterme isteği
+        let vurguluKayit = null;
+        let bekleyenKayit = new URLSearchParams(location.search).get('kayit');
+        window.kayitGoster = (no) => {
+            no = String(no || '').replace('#','').trim();
+            window.uygulamaSekmesi('isyonetim');
+            const satir = kayitListesi.querySelector(`tr[data-kayit="${CSS.escape(no)}"]`);
+            if (!satir) {
+                if (!tumKayitlar.length) { bekleyenKayit = no; return; }
+                window.showInfoModal(no + ' numaralı kayıt iş listesinde bulunamadı.', true); return;
+            }
+            vurguluKayit = no;
+            kayitListesi.querySelectorAll('tr.kayit-vurgu').forEach(t => t.classList.remove('kayit-vurgu'));
+            satir.classList.add('kayit-vurgu');
+            satir.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(() => { if (vurguluKayit === no) { vurguluKayit = null; kayitListesi.querySelectorAll('tr.kayit-vurgu').forEach(t => t.classList.remove('kayit-vurgu')); } }, 8000);
+        };
+        window.addEventListener('message', (e) => {
+            if (e.origin !== location.origin) return;
+            if (e.data && e.data.tip === 'kayitGoster') window.kayitGoster(e.data.no);
+        });
         megsisVerisiniYukle();
         initAnimatedBackground();
         checkLoginStatus();
