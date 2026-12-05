@@ -1,0 +1,95 @@
+{
+  "buyukIsler": [
+    "KAMULAŞTIRMA",
+    "MÜLK. RAPORU",
+    "18-UYG."
+  ],
+  "kurallar": [
+    {
+      "id": "kural_1",
+      "tip": "isSadece",
+      "isTuru": "3B",
+      "kisiler": [
+        "MUSTAFA DIKI (S. Mühendis)",
+        "GÜLİZAR YILDIZ (S. Mühendis)"
+      ]
+    },
+    {
+      "id": "kural_2",
+      "tip": "teknikerYok",
+      "isTuru": "3B"
+    },
+    {
+      "id": "kural_3",
+      "tip": "kisiSadece",
+      "kisi": "MUSTAFA DIKI (S. Mühendis)",
+      "isler": [
+        "3B"
+      ]
+    },
+    {
+      "id": "kural_4",
+      "tip": "kisiSadece",
+      "kisi": "GÜLİZAR YILDIZ (S. Mühendis)",
+      "isler": [
+        "3B"
+      ]
+    },
+    {
+      "id": "kural_5",
+      "tip": "isOncelik",
+      "isTuru": "MAKS",
+      "kisiler": [
+        "HAVVA NİLGÜN KIYMAÇ (K.Mühendisi)"
+      ]
+    },
+    {
+      "id": "kural_6",
+      "tip": "kisiSadece",
+      "kisi": "HAVVA NİLGÜN KIYMAÇ (K.Mühendisi)",
+      "isler": [
+        "MAKS",
+        "APL."
+      ]
+    },
+    {
+      "id": "kural_7",
+      "tip": "kisiSadece",
+      "kisi": "ŞEHMUS ÖZTÜRK (K.Teknisyeni)",
+      "isler": [
+        "KÜLTÜR",
+        "PAYDAŞ KURUM TALEP",
+        "APL."
+      ]
+    },
+    {
+      "id": "kural_8",
+      "tip": "kisiSadece",
+      "kisi": "KENAN BAYDEMİR (K.Teknisyeni)",
+      "isler": [
+        "KÜLTÜR",
+        "PAYDAŞ KURUM TALEP",
+        "APL."
+      ]
+    },
+    {
+      "id": "kural_9",
+      "tip": "isOncelik",
+      "isTuru": "APL.",
+      "kisiler": [
+        "HAVVA NİLGÜN KIYMAÇ (K.Mühendisi)",
+        "ŞEHMUS ÖZTÜRK (K.Teknisyeni)",
+        "KENAN BAYDEMİR (K.Teknisyeni)"
+      ]
+    },
+    {
+      "id": "kural_10",
+      "tip": "isOncelik",
+      "isTuru": "KÜLTÜR",
+      "kisiler": [
+        "ŞEHMUS ÖZTÜRK (K.Teknisyeni)",
+        "KENAN BAYDEMİR (K.Teknisyeni)"
+      ]
+    }
+  ]
+}
