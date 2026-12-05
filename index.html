@@ -2189,9 +2189,16 @@
         window.robotOneriGoster = () => {
             const kutu = document.getElementById('robotKutu');
             if (!kutu) return;
+            if (!document.getElementById('robotIcerik')) {
+                kutu.innerHTML = `<div id="robotIcerik"></div>
+                <button id="robotUygulaBtn" type="button" onmousedown="event.preventDefault()" onclick="window.robotOneriUygula()" class="hidden mt-2 w-full bg-fb-blue text-white py-1.5 px-3 rounded-lg text-sm font-semibold hover:opacity-90"><i class="fa-solid fa-check mr-1"></i>Öneriyi Uygula</button>`;
+            }
+            const icerik = document.getElementById('robotIcerik');
+            const btn = document.getElementById('robotUygulaBtn');
             robotSonuc = robotHesapla();
             if (!robotSonuc) {
-                kutu.innerHTML = `<div class="text-xs text-gray-500"><i class="fa-solid fa-robot mr-1 text-fb-blue"></i>İş Türü ve Tarih seçilince robot önerisi burada görünür.</div>`;
+                icerik.innerHTML = `<div class="text-xs text-gray-500"><i class="fa-solid fa-robot mr-1 text-fb-blue"></i>İş Türü ve Tarih seçilince robot önerisi burada görünür.</div>`;
+                btn.classList.add('hidden');
                 return;
             }
             const satir = (baslik, liste, not) => {
@@ -2202,11 +2209,12 @@
                     <span class="block text-[11px] text-gray-600">${htmlEscape(ilk.neden)}${not ? ' · ' + htmlEscape(not) : ''}</span>
                     ${alt ? `<span class="block text-[11px] text-gray-400">Sonraki: ${alt}</span>` : ''}</div>`;
             };
-            kutu.innerHTML = `
+            const yeni = `
                 <div class="font-bold text-fb-blue text-sm"><i class="fa-solid fa-robot mr-1"></i>Robot Önerisi ${robotSonuc.buyukMu ? '<span class="text-[11px] font-normal text-amber-700">(büyük iş: 6 aylık parsel sırası)</span>' : ''}</div>
                 ${satir('Mühendis', robotSonuc.muh, robotSonuc.muhNot)}
-                ${robotSonuc.teknikerYok ? '<div class="mt-1 text-[11px] text-gray-500">Bu iş türünde tekniker atanmaz.</div>' : satir('Tekniker', robotSonuc.tek, robotSonuc.tekNot)}
-                <button type="button" onclick="window.robotOneriUygula()" class="mt-2 w-full bg-fb-blue text-white py-1.5 px-3 rounded-lg text-sm font-semibold hover:opacity-90"><i class="fa-solid fa-check mr-1"></i>Öneriyi Uygula</button>`;
+                ${robotSonuc.teknikerYok ? '<div class="mt-1 text-[11px] text-gray-500">Bu iş türünde tekniker atanmaz.</div>' : satir('Tekniker', robotSonuc.tek, robotSonuc.tekNot)}`;
+            if (icerik.dataset.html !== yeni) { icerik.innerHTML = yeni; icerik.dataset.html = yeni; }
+            btn.classList.remove('hidden');
         };
 
         window.robotOneriUygula = () => {
@@ -2495,7 +2503,7 @@
         document.getElementById('tarih').addEventListener('change', renderPersonelDropdown);
         document.getElementById('isTuru').addEventListener('change', renderPersonelDropdown);
         document.getElementById('birim').addEventListener('change', renderPersonelDropdown);
-        document.getElementById('parselSayisi').addEventListener('change', () => window.robotOneriGoster && window.robotOneriGoster());
+        document.getElementById('parselSayisi').addEventListener('input', () => { clearTimeout(window._robotT); window._robotT = setTimeout(() => window.robotOneriGoster && window.robotOneriGoster(), 300); });
 
         // İş listesini iş yükü filtrelerine ve aramaya göre süz
         const isListesiFiltrele = (liste) => {
