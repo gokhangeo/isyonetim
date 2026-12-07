@@ -268,6 +268,12 @@
                                 <div class="p-4 border-t border-gray-200">
                                     <div class="text-xs font-bold text-gray-700 mb-1">Büyük İşler <span class="font-normal text-gray-500">(6 aylık parsel sırasıyla dağıtılır)</span></div>
                                     <div id="robotBuyukIsler"></div>
+                                    <div class="text-xs font-bold text-gray-700 mt-3 mb-1">Büyük İş Sonrası İndirim <span class="font-normal text-gray-500">(geçen ay büyük iş alan bu ay daha az normal iş alır)</span></div>
+                                    <div class="flex flex-wrap items-center gap-2 text-xs text-gray-700">
+                                        Her <input id="robotIndirimParsel" type="number" min="1" class="w-16 border rounded px-1 py-0.5" onchange="window.robotIndirimDegisti()"> parsel = 1 normal iş,
+                                        en fazla % <input id="robotIndirimMax" type="number" min="0" max="100" class="w-14 border rounded px-1 py-0.5" onchange="window.robotIndirimDegisti()"> indirim
+                                        <span class="text-gray-400">(0 = kapalı)</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -2044,6 +2050,7 @@
         const ROBOT_SABIT = { pencereAy: 6, aktiflikGun: 90, aktiflikOran: 0.35 };
         const ROBOT_VARSAYILAN = {
             buyukIsler: ['KAMULAŞTIRMA', 'MÜLK. RAPORU', '18-UYG.'],
+            buyukIsIndirim: { parselBasina: 50, maxOran: 30 },
             kurallar: []
         };
         let robotAyar = JSON.parse(JSON.stringify(ROBOT_VARSAYILAN));
@@ -2098,7 +2105,7 @@
 
             // Geçmiş kayıtlardan istatistik (sadece okur)
             const ist = new Map();
-            const al = (k) => { if (!ist.has(k)) ist.set(k, { ayIsTuru: 0, ayToplam: 0, buyukParsel: 0, buyukAdet: 0, sonIs: null, son90: 0 }); return ist.get(k); };
+            const al = (k) => { if (!ist.has(k)) ist.set(k, { ayIsTuru: 0, ayToplam: 0, gAyToplam: 0, gAyBuyukParsel: 0, buyukParsel: 0, buyukAdet: 0, sonIs: null, son90: 0 }); return ist.get(k); };
             getPersonelSecimKayitlari().forEach(kayit => {
                 if (seciliBirim && currentUser?.role === 'admin' && kayit.Birim !== seciliBirim) return;
                 const t = parseKayitTarihi(kayit.Tarih);
@@ -2108,6 +2115,7 @@
                 const tur = kayit['İş'];
                 const parsel = Number(kayit['Parsel Sayısı']) || 0;
                 const buAy = t >= ayBas && t <= ayBit;
+                const gecenAy = t >= oncekiAyBas && t < ayBas;
                 String(kayit.Personeller || '').split(',').map(p => p.trim()).filter(Boolean).forEach(p => {
                     const s = al(p);
                     if (!s.sonIs || t > s.sonIs) s.sonIs = t;
@@ -2115,6 +2123,10 @@
                     if (buAy) {
                         if (tur === isTuru) s.ayIsTuru++;
                         s.ayToplam++;
+                    }
+                    if (gecenAy) {
+                        s.gAyToplam++;
+                        if (buyukIsler.includes(tur)) s.gAyBuyukParsel += parsel;
                     }
                     if (buyukIsler.includes(tur) && t >= pencereBas) {
                         s.buyukParsel += parsel * (t >= oncekiAyBas ? 2 : 1);
@@ -2128,7 +2140,7 @@
                 if (currentUser?.role === 'admin' && birimAnahtar && !rNorm(p.birim).startsWith(birimAnahtar)) return false;
                 return true;
             }).map(p => {
-                const s = ist.get(p.displayText) || { ayIsTuru: 0, ayToplam: 0, buyukParsel: 0, buyukAdet: 0, sonIs: null, son90: 0 };
+                const s = ist.get(p.displayText) || { ayIsTuru: 0, ayToplam: 0, gAyToplam: 0, gAyBuyukParsel: 0, buyukParsel: 0, buyukAdet: 0, sonIs: null, son90: 0 };
                 return { ...p, ...s, grup: rGrup(p), durum: checkPersonelDurumu(p.displayText, tarihStr), kisiIsler: rKisiSadeceIsler(p.displayText) };
             }).filter(p => p.grup);
 
@@ -2150,6 +2162,21 @@
                 return p.sonIs && p.sonIs >= aktifSinir && p.tempo >= tempoSiniri[p.grup]; // düzenli iş alanlar
             });
 
+            // Büyük iş sonrası indirim: geçen ayın büyük iş parseli bu ay normal iş sayılır (tavanlı)
+            const ind = robotAyar.buyukIsIndirim || ROBOT_VARSAYILAN.buyukIsIndirim;
+            const indParsel = Number(ind.parselBasina) || 0, indMax = Math.max(0, Math.min(100, Number(ind.maxOran) || 0)) / 100;
+            const gAyOrtanca = {};
+            ['muh', 'tek'].forEach(g => { gAyOrtanca[g] = ortanca(hepsi.filter(p => p.grup === g && !p.kisiIsler).map(p => p.gAyToplam)); });
+            const ayTur = { top: 0, tur: 0 };
+            hepsi.forEach(p => { ayTur.top += p.ayToplam; ayTur.tur += p.ayIsTuru; });
+            const turPayi = ayTur.top >= 5 ? ayTur.tur / ayTur.top : 0.2;
+            hepsi.forEach(p => {
+                p.kredi = 0;
+                if (buyukMu || !indParsel || !indMax || !p.gAyBuyukParsel) return;
+                const tavan = indMax * Math.max(1, gAyOrtanca[p.grup] || p.gAyToplam || 1);
+                p.kredi = Math.min(p.gAyBuyukParsel / indParsel, tavan);
+            });
+
             const puanla = (liste) => liste.map(p => {
                 const fAy = Math.max(0.2, rMusaitOran(p.displayText, ayBas, ayBit));
                 let puan, neden;
@@ -2158,8 +2185,9 @@
                     puan = p.buyukParsel / f6 + p.ayIsTuru * 0.01;
                     neden = `son ${ROBOT_SABIT.pencereAy} ayda ${p.buyukAdet} büyük iş, ${Math.round(p.buyukParsel)} ağırlıklı parsel`;
                 } else {
-                    puan = p.ayIsTuru / fAy + 0.1 * p.ayToplam / fAy;
+                    puan = (p.ayIsTuru + p.kredi * turPayi) / fAy + 0.1 * (p.ayToplam + p.kredi) / fAy;
                     neden = `bu ay ${p.ayIsTuru} ${isTuru}, toplam ${p.ayToplam} iş`;
+                    if (p.kredi > 0) neden += `, geçen ay ${Math.round(p.gAyBuyukParsel)} parsel büyük iş (+${p.kredi.toFixed(1)} iş sayıldı)`;
                 }
                 if (fAy < 0.999) neden += `, ayın %${Math.round(fAy * 100)}'i müsait`;
                 return { ...p, puan, neden };
@@ -2195,7 +2223,7 @@
             }
             const icerik = document.getElementById('robotIcerik');
             const btn = document.getElementById('robotUygulaBtn');
-            robotSonuc = robotHesapla();
+            robotSonuc = robotHesapla(); window.__robotSonuc = robotSonuc;
             if (!robotSonuc) {
                 icerik.innerHTML = `<div class="text-xs text-gray-500"><i class="fa-solid fa-robot mr-1 text-fb-blue"></i>İş Türü ve Tarih seçilince robot önerisi burada görünür.</div>`;
                 btn.classList.add('hidden');
@@ -2299,6 +2327,10 @@
             const kisilerAlan = document.getElementById('robotKuralKisiler');
             if (kisilerAlan && kisiler.length) kisilerAlan.innerHTML = kisiler.map(k => kutucuk('robotKuralKisiCb', k)).join('');
             }
+            const indAyar = robotAyar.buyukIsIndirim || ROBOT_VARSAYILAN.buyukIsIndirim;
+            const indP = document.getElementById('robotIndirimParsel'), indM = document.getElementById('robotIndirimMax');
+            if (indP && document.activeElement !== indP) indP.value = indAyar.parselBasina;
+            if (indM && document.activeElement !== indM) indM.value = indAyar.maxOran;
             const buyukAlan = document.getElementById('robotBuyukIsler');
             if (buyukAlan && isler.length) {
                 buyukAlan.innerHTML = isler.map(i => `<label class="inline-flex items-center mr-3 mb-1 text-xs"><input type="checkbox" value="${htmlEscape(i)}" ${(robotAyar.buyukIsler || []).includes(i) ? 'checked' : ''} onchange="window.robotBuyukIsDegisti()" class="robot-buyuk-cb mr-1 rounded">${htmlEscape(i)}</label>`).join('');
@@ -2350,6 +2382,14 @@
             if (!confirm('Bu kuralı silmek istediğinize emin misiniz?')) return;
             robotAyar.kurallar = robotAyar.kurallar.filter(k => k.id !== id);
             renderRobotKurallari();
+            await saveRobotAyar();
+        };
+
+        window.robotIndirimDegisti = async () => {
+            robotAyar.buyukIsIndirim = {
+                parselBasina: Math.max(1, Number(document.getElementById('robotIndirimParsel').value) || 50),
+                maxOran: Math.max(0, Math.min(100, Number(document.getElementById('robotIndirimMax').value) || 0))
+            };
             await saveRobotAyar();
         };
 
