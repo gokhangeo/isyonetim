@@ -670,5 +670,13 @@
     "gorevTipi": "22-a",
     "baslangic": "2026-12-04",
     "bitis": "2027-01-01"
+  },
+  {
+    "id": "durum_1796804607940",
+    "personel": "ŞEHMUS ÖZTÜRK (K.Teknisyeni)",
+    "tip": "izin",
+    "gorevTipi": null,
+    "baslangic": "2026-12-07",
+    "bitis": "2026-12-16"
   }
 ]
