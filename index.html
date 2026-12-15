@@ -2609,6 +2609,7 @@
                         <td class="px-3 py-3 text-sm text-gray-500 truncate" title="${kayit.İş}">${kayit.İş || ''}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 whitespace-normal break-words">${kayit.Personeller || ''}</td>
                         <td class="px-3 py-3 text-sm font-medium text-center">
+                            <button class="text-fb-blue hover:text-fb-yellow mr-3" onclick="window.duzelt(${originalIndex})"><i class="fa-solid fa-pen-to-square"></i> Düzelt</button>
                             <button class="text-red-600 hover:text-red-900" onclick="window.sil(${originalIndex})"><i class="fa-solid fa-trash-alt"></i> Sil</button>
                         </td>
                     </tr>`;
@@ -2618,6 +2619,128 @@
             if (bekleyenKayit) { const k = bekleyenKayit; bekleyenKayit = null; setTimeout(() => window.kayitGoster(k), 100); }
         };
          
+        // ================= Kayıt düzeltme =================
+        const updateRecordInGithub = async (eskiKayit, yeniKayit) => {
+            if (isSyncing) throw new Error('Başka bir kayıt işlemi sürüyor, lütfen bekleyin.');
+            isSyncing = true;
+            updateSyncStatus('status-syncing', 'Kayıt düzeltiliyor...');
+
+            try {
+                const headers = ['Kayıt No', 'Tarih', 'Birim', 'Parsel Sayısı', 'İş', 'Personeller'];
+                const eskiNo = String(eskiKayit['Kayıt No']).trim();
+                const ayni = (row) => String(row['Kayıt No']).trim() === eskiNo;
+                const sayfaYaz = (ad, veri) => {
+                    const mevcut = findSheetName(originalWorkbook, ad);
+                    const sayfa = XLSX.utils.json_to_sheet(veri, { header: headers });
+                    if (mevcut && originalWorkbook.Sheets[mevcut]) originalWorkbook.Sheets[mevcut] = sayfa;
+                    else XLSX.utils.book_append_sheet(originalWorkbook, sayfa, ad);
+                };
+                const sayfaOku = (ad) => { const n = findSheetName(originalWorkbook, ad); return n && originalWorkbook.Sheets[n] ? XLSX.utils.sheet_to_json(originalWorkbook.Sheets[n]) : []; };
+
+                const kayitlar = sayfaOku('Kayitlar');
+                const i = kayitlar.findIndex(ayni);
+                if (i < 0) throw new Error('Kayıt dosyada bulunamadı. Listeyi yenileyip tekrar deneyin.');
+                kayitlar[i] = yeniKayit;
+                sayfaYaz(findSheetName(originalWorkbook, 'Kayitlar') || 'Kayitlar', kayitlar);
+
+                const eskiBirim = String(eskiKayit.Birim || '').trim(), yeniBirim = String(yeniKayit.Birim || '').trim();
+                if (eskiBirim && eskiBirim === yeniBirim) {
+                    const d = sayfaOku(eskiBirim); const j = d.findIndex(ayni);
+                    if (j >= 0) d[j] = yeniKayit; else d.push(yeniKayit);
+                    sayfaYaz(eskiBirim, d);
+                } else {
+                    if (eskiBirim && findSheetName(originalWorkbook, eskiBirim)) sayfaYaz(eskiBirim, sayfaOku(eskiBirim).filter(row => !ayni(row)));
+                    if (yeniBirim) { const d = sayfaOku(yeniBirim); d.push(yeniKayit); sayfaYaz(yeniBirim, d); }
+                }
+
+                await updateGithubFile(originalWorkbook, `[Kadastro App] Kayıt düzeltildi: ${eskiNo}${eskiNo !== String(yeniKayit['Kayıt No']) ? ' -> ' + yeniKayit['Kayıt No'] : ''}`);
+                updateSyncStatus('status-synced', 'Kayıt başarıyla düzeltildi!');
+            } catch (error) {
+                updateSyncStatus('status-error', 'Kayıt düzeltilemedi!');
+                await excelVerisiYukle();
+                throw error;
+            } finally {
+                isSyncing = false;
+            }
+        };
+
+        window.duzelt = (index) => {
+            const k = tumKayitlar[index];
+            if (!k) { window.showInfoModal('Düzeltilecek kayıt bulunamadı. Lütfen listeyi yenileyin.', true); return; }
+            const e = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const tarihObj = parseKayitTarihi(k.Tarih);
+            const secenekler = (id, secili) => [...document.getElementById(id).options].map(o => o.value).filter(v => v && !/seçiniz|yükleniyor/i.test(v));
+            const birimler = [...new Set([...secenekler('birim'), String(k.Birim || '').trim()].filter(Boolean))];
+            const isler = [...new Set([...secenekler('isTuru'), String(k.İş || '').trim()].filter(Boolean))];
+            const mevcutKisiler = String(k.Personeller || '').split(',').map(x => x.trim()).filter(Boolean);
+            const perde = document.createElement('div');
+            perde.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9000;display:flex;align-items:center;justify-content:center;padding:16px';
+            const st = 'width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;box-sizing:border-box';
+            const lb = 'display:block;font-size:12px;font-weight:700;color:#334155;margin:10px 0 4px';
+            perde.innerHTML = `<div style="background:#fff;border-radius:18px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:22px 24px;box-shadow:0 20px 50px rgba(0,0,0,.35)">
+                <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="font-size:20px;font-weight:800;color:#002D72;margin:0"><i class="fa-solid fa-pen-to-square"></i> Kaydı Düzelt</h3>
+                <button data-kapat style="font-size:22px;color:#64748b;background:none;border:0;cursor:pointer">✕</button></div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
+                  <div><label style="${lb}">Kayıt No</label><input id="dzNo" style="${st}" value="${e(k['Kayıt No'])}"></div>
+                  <div><label style="${lb}">Tarih</label><input id="dzTarih" type="date" style="${st}" value="${tarihObj ? rIso(tarihObj) : ''}"></div>
+                  <div><label style="${lb}">Birim</label><select id="dzBirim" style="${st}">${birimler.map(b => `<option ${b === String(k.Birim || '').trim() ? 'selected' : ''}>${e(b)}</option>`).join('')}</select></div>
+                  <div><label style="${lb}">Parsel Sayısı</label><input id="dzParsel" type="number" min="0" style="${st}" value="${e(k['Parsel Sayısı'])}"></div>
+                  <div style="grid-column:1/3"><label style="${lb}">İş Türü</label><select id="dzIs" style="${st}">${isler.map(b => `<option ${b === String(k.İş || '').trim() ? 'selected' : ''}>${e(b)}</option>`).join('')}</select></div>
+                </div>
+                <label style="${lb}">Personeller</label>
+                <input id="dzAra" placeholder="Personel ara..." style="${st};margin-bottom:6px">
+                <div id="dzKisiler" style="max-height:220px;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;padding:6px 10px"></div>
+                <div id="dzHata" style="color:#dc2626;font-size:13px;font-weight:600;min-height:18px;margin-top:8px"></div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+                  <button data-kapat style="padding:9px 16px;border-radius:10px;background:#e5e7eb;font-weight:700;border:0;cursor:pointer">Vazgeç</button>
+                  <button id="dzKaydet" style="padding:9px 18px;border-radius:10px;background:#002D72;color:#fff;font-weight:700;border:0;cursor:pointer"><i class="fa-solid fa-check"></i> Düzeltmeyi Kaydet</button></div></div>`;
+            document.body.appendChild(perde);
+            const $ = (q) => perde.querySelector(q);
+            let secili = new Set(mevcutKisiler);
+            const kisiCiz = () => {
+                const anahtar = rNorm($('#dzBirim').value).split(' ')[0];
+                const ara = rNorm($('#dzAra').value);
+                const liste = [...new Set([...mevcutKisiler, ...personelDataList.filter(p => !anahtar || rNorm(p.birim).startsWith(anahtar)).map(p => p.displayText)])]
+                    .filter(ad => !ara || rNorm(ad).includes(ara))
+                    .sort((a, b) => (secili.has(b) - secili.has(a)) || a.localeCompare(b, 'tr'));
+                $('#dzKisiler').innerHTML = liste.map(ad => `<label style="display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px;cursor:pointer"><input type="checkbox" data-ad="${e(ad)}" ${secili.has(ad) ? 'checked' : ''}> ${e(ad)}</label>`).join('') || '<div style="color:#64748b;font-size:13px">Personel bulunamadı</div>';
+                perde.querySelectorAll('[data-ad]').forEach(c => c.onchange = () => { c.checked ? secili.add(c.dataset.ad) : secili.delete(c.dataset.ad); });
+            };
+            kisiCiz();
+            $('#dzBirim').onchange = kisiCiz; $('#dzAra').oninput = kisiCiz;
+            const kapat = () => perde.remove();
+            perde.querySelectorAll('[data-kapat]').forEach(b => b.onclick = kapat);
+            $('#dzKaydet').onclick = async () => {
+                const hata = (m) => { $('#dzHata').textContent = m; };
+                const no = $('#dzNo').value.trim();
+                const yeni = {
+                    'Kayıt No': no, 'Tarih': $('#dzTarih').value, 'Birim': $('#dzBirim').value,
+                    'Parsel Sayısı': Number($('#dzParsel').value) || 0, 'İş': $('#dzIs').value,
+                    'Personeller': [...secili].join(', ')
+                };
+                if (!no) return hata('Kayıt No boş olamaz.');
+                if (!yeni.Tarih) return hata('Tarih seçin.');
+                if (!secili.size) return hata('En az bir personel seçin.');
+                if (no !== String(k['Kayıt No']).trim() && tumKayitlar.some((x, i) => i !== index && String(x['Kayıt No']).trim() === no)) return hata(`${no} numaralı başka bir kayıt zaten var.`);
+                const degisen = ['Kayıt No', 'Tarih', 'Birim', 'Parsel Sayısı', 'İş', 'Personeller'].filter(a => String(yeni[a]) !== String(a === 'Tarih' ? (tarihObj ? rIso(tarihObj) : k.Tarih) : (k[a] ?? '')).trim());
+                if (!degisen.length) return hata('Hiçbir değişiklik yapılmadı.');
+                if (!confirm(`'${k['Kayıt No']}' kaydında şu bilgiler değişecek: ${degisen.join(', ')}.\n\nİş yükü tabloları ve robot sayımları da buna göre güncellenecek. Onaylıyor musunuz?`)) return;
+                $('#dzKaydet').disabled = true; $('#dzKaydet').textContent = 'Kaydediliyor...';
+                try {
+                    await updateRecordInGithub(k, yeni);
+                    const j = tumKayitlar.indexOf(k);
+                    if (j >= 0) tumKayitlar[j] = yeni;
+                    kapat();
+                    kayitListesiniGuncelle();
+                    personelIsYukuGuncelle();
+                    window.showInfoModal('Kayıt düzeltildi; iş yükü ve dağılım tabloları güncellendi.');
+                } catch (err) {
+                    $('#dzKaydet').disabled = false; $('#dzKaydet').innerHTML = '<i class="fa-solid fa-check"></i> Düzeltmeyi Kaydet';
+                    hata('Düzeltme kaydedilemedi: ' + err.message);
+                }
+            };
+        };
+
         window.sil = (index) => {
             if (index < 0 || index >= tumKayitlar.length) {
                 window.showInfoModal("Silinmek istenen kayıt bulunamadı. Lütfen listeyi yenileyin.", true);
