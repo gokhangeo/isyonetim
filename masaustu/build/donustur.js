@@ -36,6 +36,7 @@ degistir(/İnternet bağlantınızı veya Token'ı kontrol edin\./g, 'Veri klas�
 degistir(/GitHub'a kaydedildi/g, 'bilgisayara kaydedildi', false);
 degistir(/GitHub'a/g, 'bilgisayara', false);
 degistir(/GitHub API Hatası/g, 'Dosya Hatası', false);
+degistir('Kayıt No (MEGSİS)</label>', 'Kayıt No <span style="font-weight:400;color:#6b7280">(Örn.: MEGSİS Başvuru No)</span></label>', false);
 degistir('Kayıt No (MEGSİS)', 'Kayıt No', false);
 
 // Robot: masaüstünde personel listesi elle yönetildiği için listedeki herkes aktif sayılır

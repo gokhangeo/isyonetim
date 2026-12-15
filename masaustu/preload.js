@@ -157,6 +157,7 @@ contextBridge.exposeInMainWorld('masaustu', {
     fs.writeFileSync(kullaniciDosyasi(), JSON.stringify(k, null, 2));
   },
   excelSec: () => ipcRenderer.invoke('excelSec'),
+  pdfKaydet: (html, ad) => ipcRenderer.invoke('pdfKaydet', html, ad),
   dosyaKaydetDialog: (base64, ad) => ipcRenderer.invoke('dosyaKaydetDialog', base64, ad),
   klasoruAc: () => ipcRenderer.invoke('klasoruAc'),
   klasorDegistir: () => ipcRenderer.invoke('klasorDegistir'),
