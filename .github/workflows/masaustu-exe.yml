@@ -1,0 +1,57 @@
+name: Masaüstü exe derle
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'masaustu/**'
+      - '!masaustu/indir/**'
+      - '.github/workflows/masaustu-exe.yml'
+
+concurrency:
+  group: masaustu-exe
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  derle:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: masaustu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Bağımlılıkları kur
+        run: npm ci --no-audit --no-fund
+
+      - name: Exe dosyalarını derle
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Exe dosyalarını depoya kaydet
+        shell: bash
+        run: |
+          mkdir -p indir
+          rm -f indir/*.exe
+          cp dist/IsYonetim-Kurulum-*.exe indir/IsYonetim-Kurulum.exe
+          cp dist/IsYonetim-Tasinabilir-*.exe indir/IsYonetim-Tasinabilir.exe
+          ls -la indir
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add indir
+          git commit -m "Masaüstü exe dosyaları güncellendi [skip ci]" || exit 0
+          for i in 1 2 3 4; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

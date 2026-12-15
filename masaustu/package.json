@@ -1,0 +1,50 @@
+{
+  "name": "is-yonetim-masaustu",
+  "productName": "İş Yönetim Sistemi",
+  "version": "1.0.0",
+  "description": "Kadastro İş Yönetim Sistemi - internetsiz masaüstü sürümü",
+  "main": "main.js",
+  "author": "Gökhan ELGÜL",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "hazirla": "node build/donustur.js && node build/vendor-kopyala.js && npx tailwindcss -c build/tailwind.config.js -i build/tailwind.giris.css -o app/vendor/tailwind.css --minify",
+    "start": "npm run hazirla && electron .",
+    "dist": "npm run hazirla && electron-builder --win nsis portable --x64"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8",
+    "tailwindcss": "3.4.17",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "three": "0.128.0",
+    "chart.js": "4.4.7",
+    "@fortawesome/fontawesome-free": "6.4.2"
+  },
+  "build": {
+    "appId": "tr.kadastro.isyonetim",
+    "productName": "İş Yönetim Sistemi",
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "artifactName": "IsYonetim-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "IsYonetim-Tasinabilir-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "İş Yönetim Sistemi",
+      "artifactName": "IsYonetim-Kurulum-${version}.exe"
+    }
+  }
+}
