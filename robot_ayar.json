@@ -5,6 +5,10 @@
     "18-UYG.",
     "DÜZELTME"
   ],
+  "buyukIsIndirim": {
+    "parselBasina": 50,
+    "maxOran": 30
+  },
   "kurallar": [
     {
       "id": "kural_1",
@@ -90,6 +94,27 @@
       "kisiler": [
         "ŞEHMUS ÖZTÜRK (K.Teknisyeni)",
         "KENAN BAYDEMİR (K.Teknisyeni)"
+      ]
+    },
+    {
+      "id": "kural_1797313748258",
+      "tip": "kisiSadece",
+      "kisi": "BURAK AKBAŞ (S. Mühendis)",
+      "isler": [
+        "LİHKAB",
+        "HAZIR_BEYANNAME",
+        "MAHKEME KARARI",
+        "KAMULAŞTIRMA",
+        "PAYDAŞ KURUM TALEP",
+        "CİNS DEĞ.",
+        "YAPISIZKEN YAPILI HALE GELME",
+        "YAPILIYKEN YAPISIZ HALE GELME",
+        "TARIMSAL CİNS DEĞ.",
+        "İMAR BARIŞI",
+        "İFRAZ-TEVHİD-TERK",
+        "İHDAS",
+        "KÜLTÜR",
+        "VERİ YÜKLEME"
       ]
     }
   ]
