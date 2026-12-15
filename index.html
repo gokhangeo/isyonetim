@@ -688,6 +688,7 @@
             const listContainer = document.getElementById('isTuruDetayList');
 
             const personelArray = Array.from(data.personnel.entries());
+            const parselGoster = /^18-UYG|KAMULAŞTIRMA|MÜLK/i.test(isTuruAdi);
 
             if (personelArray.length === 0) {
                  listContainer.innerHTML = `<p class="text-gray-500 text-center">Bu iş türüne atanmış personel bulunamadı.</p>`;
@@ -716,13 +717,13 @@
                 if (arr.length === 0) return '';
                 let html = `<div class="mb-5"><h4 class="font-bold text-gray-700 border-b-2 border-fb-yellow inline-block pb-1 mb-3">${grupAdi}</h4><div class="space-y-3">`;
                 for (const [personel, count] of arr) {
-                     const barWidthPercent = Math.max((count / maxCount) * 100, 10);
+                     const barWidthPercent = Math.max((count / maxCount) * 100, parselGoster ? 22 : 10);
                     html += `
                         <div class="grid grid-cols-12 gap-2 items-center">
                             <span class="col-span-5 text-sm font-medium text-gray-800 truncate" title="${personel}">${personel}</span>
                             <div class="col-span-7 bg-gray-200 rounded-full h-6">
                                 <div class="bg-fb-blue h-6 rounded-full flex items-center justify-end pr-2 transition-all duration-500 ease-out" style="width: ${barWidthPercent}%;">
-                                    <span class="text-sm font-bold text-white">${count}</span>
+                                    <span class="text-sm font-bold text-white whitespace-nowrap">${count}${parselGoster ? ` (${data.personnelParsel.get(personel) || 0})` : ''}</span>
                                 </div>
                             </div>
                         </div>
@@ -2457,7 +2458,7 @@
 
                 if(isTuru){
                      if (!globalIsTuru.has(isTuru)) {
-                        globalIsTuru.set(isTuru, { count: 0, parselCount: 0, personnel: new Map() }); 
+                        globalIsTuru.set(isTuru, { count: 0, parselCount: 0, personnel: new Map(), personnelParsel: new Map() }); 
                     }
                     const jobData = globalIsTuru.get(isTuru);
                     jobData.count++;
@@ -2477,6 +2478,7 @@
                         if (globalIsTuru.has(isTuru)) {
                              const jobData = globalIsTuru.get(isTuru);
                              jobData.personnel.set(atanan, (jobData.personnel.get(atanan) || 0) + 1);
+                             jobData.personnelParsel.set(atanan, (jobData.personnelParsel.get(atanan) || 0) + parselSayisi);
                         }
                     });
                 }
