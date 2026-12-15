@@ -74,6 +74,35 @@ const sifirlamaKoduCoz = (kod) => {
   } catch { return 'Sıfırlama kodu okunamadı.'; }
 };
 
+// ---------- Ortak (ağ) klasör güvenliği ----------
+const surumler = {};
+const KILIT = path.join(KLASOR, '.kayit.kilit');
+const bekle = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const kilitAl = () => {
+  const son = Date.now() + 8000;
+  for (;;) {
+    try { fs.writeFileSync(KILIT, JSON.stringify({ pc: os.hostname(), t: Date.now() }), { flag: 'wx' }); return; }
+    catch (e) {
+      if (e.code !== 'EEXIST') return; // kilit oluşturulamıyorsa (salt okunur vb.) yazma yine de denensin
+      try { if (Date.now() - fs.statSync(KILIT).mtimeMs > 20000) { fs.unlinkSync(KILIT); continue; } } catch { continue; }
+      if (Date.now() > son) {
+        let kim = ''; try { kim = JSON.parse(fs.readFileSync(KILIT, 'utf8')).pc; } catch { }
+        throw new Error(`Kayıt dosyası şu anda ${kim || 'başka bir bilgisayar'} tarafından kaydediliyor. Birkaç saniye sonra tekrar deneyin.`);
+      }
+      bekle(150);
+    }
+  }
+};
+const kilitBirak = () => { try { const k = JSON.parse(fs.readFileSync(KILIT, 'utf8')); if (k.pc === os.hostname()) fs.unlinkSync(KILIT); } catch { } };
+let oturumAdi = '';
+const oturumDosyasi = () => path.join(KLASOR, 'oturumlar', os.hostname().replace(/[^\w.-]/g, '_') + '.json');
+const oturumYaz = () => {
+  try { fs.mkdirSync(path.join(KLASOR, 'oturumlar'), { recursive: true }); fs.writeFileSync(oturumDosyasi(), JSON.stringify({ pc: os.hostname(), kullanici: oturumAdi, t: Date.now() })); } catch { }
+};
+oturumYaz();
+setInterval(oturumYaz, 60000);
+window.addEventListener('beforeunload', () => { try { fs.unlinkSync(oturumDosyasi()); } catch { } });
+
 contextBridge.exposeInMainWorld('masaustu', {
   bilgisayarKodu: BILGISAYAR_KODU,
   lisansDurumu: () => kayitliLisans() ? lisansCoz(kayitliLisans()) : { gecerli: false, neden: '' },
@@ -83,23 +112,45 @@ contextBridge.exposeInMainWorld('masaustu', {
     return d;
   },
   veriKlasoru: KLASOR,
-  dosyaOku: (ad) => {
+  dosyaOku: (ad, takipsiz) => {
     const p = yol(ad);
-    return fs.existsSync(p) ? fs.readFileSync(p).toString('base64') : null;
+    if (!fs.existsSync(p)) return null;
+    if (!takipsiz) surumler[ad] = fs.statSync(p).mtimeMs;
+    return fs.readFileSync(p).toString('base64');
+  },
+  // Dosya, bu programın son okumasından sonra başka bir bilgisayarda değişti mi?
+  dosyaDegistiMi: (ad) => {
+    const p = yol(ad);
+    return fs.existsSync(p) && surumler[ad] !== undefined && fs.statSync(p).mtimeMs !== surumler[ad];
   },
   dosyaYaz: (ad, base64) => {
     const p = yol(ad);
-    // Günün ilk değişikliğinden önce eski dosyanın yedeğini al
-    if (fs.existsSync(p)) {
-      const uzanti = path.extname(ad);
-      const yedek = path.join(KLASOR, 'yedekler', `${path.basename(ad, uzanti)}_${bugun()}${uzanti}`);
-      if (!fs.existsSync(yedek)) fs.copyFileSync(p, yedek);
-    }
-    const gecici = p + '.tmp';
-    fs.writeFileSync(gecici, Buffer.from(base64, 'base64'));
-    fs.renameSync(gecici, p);
-    return true;
+    kilitAl();
+    try {
+      if (ad === 'isyonetim.xlsx' && fs.existsSync(p) && surumler[ad] !== undefined && fs.statSync(p).mtimeMs !== surumler[ad])
+        throw new Error('Kayıt dosyası şu anda başka bir bilgisayarda güncellendi. Lütfen işlemi tekrar yapın (gerekirse önce sayfayı yenileyin).');
+      // Günün ilk değişikliğinden önce eski dosyanın yedeğini al
+      if (fs.existsSync(p)) {
+        const uzanti = path.extname(ad);
+        const yedek = path.join(KLASOR, 'yedekler', `${path.basename(ad, uzanti)}_${bugun()}${uzanti}`);
+        if (!fs.existsSync(yedek)) fs.copyFileSync(p, yedek);
+      }
+      const gecici = p + '.' + os.hostname() + '.tmp';
+      fs.writeFileSync(gecici, Buffer.from(base64, 'base64'));
+      fs.renameSync(gecici, p);
+      surumler[ad] = fs.statSync(p).mtimeMs;
+      return true;
+    } finally { kilitBirak(); }
   },
+  oturumKullanici: (ad) => { oturumAdi = String(ad || ''); oturumYaz(); },
+  aktifOturumlar: () => {
+    const d = path.join(KLASOR, 'oturumlar');
+    if (!fs.existsSync(d)) return [];
+    return fs.readdirSync(d).filter(f => f.endsWith('.json')).map(f => { try { return JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')); } catch { return null; } })
+      .filter(o => o && o.pc !== os.hostname() && Date.now() - o.t < 3 * 60000);
+  },
+  agKlasoruMu: () => /^(\\\\|\/\/)/.test(KLASOR) || /^[A-Z]:/i.test(KLASOR) && !/^C:/i.test(KLASOR) && ipcRenderer.sendSync('agSurucusuMu', KLASOR.slice(0, 2)),
+  bilgisayarAdi: os.hostname(),
   kurulumVar: () => fs.existsSync(kullaniciDosyasi()) && fs.existsSync(path.join(KLASOR, 'isyonetim.xlsx')),
   kullanicilar: () => {
     // Uygulamanın beklediği biçim: { ad: { password, role, ilce, personelBirimAdi, birimler, yonetici } }
