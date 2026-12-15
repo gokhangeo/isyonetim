@@ -116,6 +116,14 @@
         "KÜLTÜR",
         "VERİ YÜKLEME"
       ]
+    },
+    {
+      "id": "kural_1797314655092",
+      "tip": "isOncelik",
+      "isTuru": "TARIMSAL CİNS DEĞ.",
+      "kisiler": [
+        "HAVVA NİLGÜN KIYMAÇ (K.Mühendisi)"
+      ]
     }
   ]
 }
