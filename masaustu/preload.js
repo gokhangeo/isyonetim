@@ -51,15 +51,35 @@ const kullanicilariOku = () => {
 };
 const ozet = (tuz, sifre) => crypto.createHash('sha256').update(tuz + '|' + sifre, 'utf8').digest('hex');
 
-const lisansDosyasi = () => path.join(KLASOR, 'lisans.json');
-const kayitliLisans = () => { try { return JSON.parse(fs.readFileSync(lisansDosyasi(), 'utf8')).kod; } catch { return ''; } };
+const AYAR_KLASORU = ipcRenderer.sendSync('ayarKlasoru');
+const lisansDosyasi = () => path.join(AYAR_KLASORU, 'lisans.json');
+const kayitliLisans = () => {
+  for (const d of [lisansDosyasi(), path.join(KLASOR, 'lisans.json')]) {   // eski sürüm veri klasörüne yazıyordu
+    try { return JSON.parse(fs.readFileSync(d, 'utf8')).kod; } catch { }
+  }
+  return '';
+};
+// Şifre sıfırlama kodu: Lisans Üretici'den o bilgisayar ve gün için üretilir
+const sifirlamaKoduCoz = (kod) => {
+  try {
+    const [veri, imza] = String(kod || '').replace(/\s+/g, '').split('.');
+    const anahtar = crypto.createPublicKey({ key: LISANS_ACIK_ANAHTAR, format: 'jwk' });
+    if (!veri || !imza || !crypto.verify('sha256', Buffer.from(veri), { key: anahtar, dsaEncoding: 'ieee-p1363' }, b64url(imza))) return 'Sıfırlama kodu geçersiz.';
+    const l = JSON.parse(b64url(veri).toString('utf8'));
+    if (l.r !== 'sifirla') return 'Bu bir şifre sıfırlama kodu değil.';
+    if (l.m !== BILGISAYAR_KODU) return 'Bu kod başka bir bilgisayar için üretilmiş.';
+    const fark = Math.abs(Date.now() - new Date(l.t + 'T12:00:00').getTime()) / 86400000;
+    if (!(fark <= 1.5)) return 'Sıfırlama kodunun süresi dolmuş; yeni kod isteyin.';
+    return '';
+  } catch { return 'Sıfırlama kodu okunamadı.'; }
+};
 
 contextBridge.exposeInMainWorld('masaustu', {
   bilgisayarKodu: BILGISAYAR_KODU,
   lisansDurumu: () => kayitliLisans() ? lisansCoz(kayitliLisans()) : { gecerli: false, neden: '' },
   lisansKaydet: (kod) => {
     const d = lisansCoz(kod);
-    if (d.gecerli) fs.writeFileSync(lisansDosyasi(), JSON.stringify({ kod: String(kod).replace(/\s+/g, '') }, null, 2));
+    if (d.gecerli) fs.mkdirSync(AYAR_KLASORU, { recursive: true }), fs.writeFileSync(lisansDosyasi(), JSON.stringify({ kod: String(kod).replace(/\s+/g, '') }, null, 2));
     return d;
   },
   veriKlasoru: KLASOR,
@@ -82,26 +102,52 @@ contextBridge.exposeInMainWorld('masaustu', {
   },
   kurulumVar: () => fs.existsSync(kullaniciDosyasi()) && fs.existsSync(path.join(KLASOR, 'isyonetim.xlsx')),
   kullanicilar: () => {
-    // Uygulamanın beklediği biçim: { ad: { password, role, ilce, personelBirimAdi } }
-    const k = kullanicilariOku();
+    // Uygulamanın beklediği biçim: { ad: { password, role, ilce, personelBirimAdi, birimler, yonetici } }
     const sonuc = {};
-    for (const [ad, v] of Object.entries(k)) sonuc[ad] = { password: v.ozet, role: v.role, ilce: v.ilce, personelBirimAdi: v.personelBirimAdi };
+    for (const [ad, v] of Object.entries(kullanicilariOku())) {
+      if (v.role === 'admin') sonuc[ad] = { password: v.ozet, role: 'admin', ilce: 'Tümü', yonetici: true };
+      else if (v.birimler === 'tumu') sonuc[ad] = { password: v.ozet, role: 'admin', ilce: 'Tüm birimler', yonetici: false };
+      else if (Array.isArray(v.birimler)) sonuc[ad] = { password: v.ozet, role: 'admin', ilce: v.birimler.join(', '), birimler: v.birimler, yonetici: false };
+      else sonuc[ad] = { password: v.ozet, role: 'admin', ilce: v.ilce, birimler: [v.ilce], yonetici: false }; // eski tek birimli kayıt
+    }
     return sonuc;
   },
-  kullaniciListesi: () => Object.entries(kullanicilariOku()).map(([ad, v]) => ({ ad, role: v.role, ilce: v.ilce })),
+  kullaniciListesi: () => Object.entries(kullanicilariOku()).map(([ad, v]) => ({
+    ad, yonetici: v.role === 'admin',
+    birimler: v.role === 'admin' ? 'tumu' : (v.birimler || [v.ilce])
+  })),
   sifreOzet: (ad, sifre) => {
     const k = kullanicilariOku()[String(ad || '').toLowerCase().trim()];
     return k ? ozet(k.tuz, sifre) : '__yok__' + Math.random();
   },
-  kullaniciKaydet: (ad, sifre, role, birim) => {
+  // yetki: 'yonetici' | 'kullanici'; birimler: 'tumu' veya birim adları dizisi; sifre boşsa mevcut şifre korunur
+  kullaniciKaydet: (ad, sifre, yetki, birimler) => {
     ad = String(ad || '').toLowerCase().trim();
     if (!/^[a-z0-9._-]{3,30}$/.test(ad)) throw new Error('Kullanıcı adı 3-30 karakter olmalı; yalnızca küçük harf (Türkçe karakter olmadan), rakam, nokta, tire içerebilir.');
-    if (String(sifre || '').length < 4) throw new Error('Şifre en az 4 karakter olmalı.');
     const k = kullanicilariOku();
-    const tuz = crypto.randomBytes(16).toString('hex');
-    k[ad] = role === 'admin'
-      ? { tuz, ozet: ozet(tuz, sifre), role: 'admin', ilce: 'Tümü' }
-      : { tuz, ozet: ozet(tuz, sifre), role: 'ilce', ilce: birim, personelBirimAdi: birim };
+    const eski = k[ad];
+    if (!eski && String(sifre || '').length < 4) throw new Error('Şifre en az 4 karakter olmalı.');
+    if (sifre && String(sifre).length < 4) throw new Error('Şifre en az 4 karakter olmalı.');
+    if (yetki !== 'yonetici' && birimler !== 'tumu' && (!Array.isArray(birimler) || !birimler.length)) throw new Error('En az bir birim seçin.');
+    if (eski && eski.role === 'admin' && yetki !== 'yonetici' && Object.values(k).filter(v => v.role === 'admin').length <= 1) throw new Error('Son yöneticinin yetkisi kaldırılamaz.');
+    let tuz = eski ? eski.tuz : crypto.randomBytes(16).toString('hex'), oz = eski ? eski.ozet : '';
+    if (sifre) { tuz = crypto.randomBytes(16).toString('hex'); oz = ozet(tuz, sifre); }
+    k[ad] = yetki === 'yonetici' ? { tuz, ozet: oz, role: 'admin', ilce: 'Tümü' } : { tuz, ozet: oz, role: 'kullanici', birimler };
+    fs.writeFileSync(kullaniciDosyasi(), JSON.stringify(k, null, 2));
+  },
+  sifreDegistir: (ad, eskiSifre, yeniSifre) => {
+    const k = kullanicilariOku(); const v = k[ad];
+    if (!v || ozet(v.tuz, eskiSifre) !== v.ozet) throw new Error('Mevcut şifre hatalı.');
+    if (String(yeniSifre || '').length < 4) throw new Error('Yeni şifre en az 4 karakter olmalı.');
+    v.tuz = crypto.randomBytes(16).toString('hex'); v.ozet = ozet(v.tuz, yeniSifre);
+    fs.writeFileSync(kullaniciDosyasi(), JSON.stringify(k, null, 2));
+  },
+  sifreSifirla: (kod, ad, yeniSifre) => {
+    const h = sifirlamaKoduCoz(kod); if (h) throw new Error(h);
+    const k = kullanicilariOku(); const v = k[String(ad || '').toLowerCase().trim()];
+    if (!v) throw new Error('Kullanıcı bulunamadı.');
+    if (String(yeniSifre || '').length < 4) throw new Error('Yeni şifre en az 4 karakter olmalı.');
+    v.tuz = crypto.randomBytes(16).toString('hex'); v.ozet = ozet(v.tuz, yeniSifre);
     fs.writeFileSync(kullaniciDosyasi(), JSON.stringify(k, null, 2));
   },
   kullaniciSil: (ad) => {
@@ -113,6 +159,7 @@ contextBridge.exposeInMainWorld('masaustu', {
   excelSec: () => ipcRenderer.invoke('excelSec'),
   dosyaKaydetDialog: (base64, ad) => ipcRenderer.invoke('dosyaKaydetDialog', base64, ad),
   klasoruAc: () => ipcRenderer.invoke('klasoruAc'),
+  klasorDegistir: () => ipcRenderer.invoke('klasorDegistir'),
   veriGonder: () => ipcRenderer.invoke('veriGonder'),
   odakDuzelt: () => ipcRenderer.send('odakDuzelt')
 });

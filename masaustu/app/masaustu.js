@@ -147,7 +147,9 @@
         .mu-robot-mod{display:flex;align-items:center;gap:4px;margin-bottom:8px;font-size:12px;font-weight:700;color:#002D72}
         .mu-robot-mod span{margin-right:6px}
         .mu-robot-mod button{border:1px solid #cbd5e1;background:#fff;color:#334155;padding:4px 14px;border-radius:999px!important;font-weight:700;cursor:pointer}
-        .mu-robot-mod button.secili{background:#002D72;color:#fff;border-color:#002D72}`;
+        .mu-robot-mod button.secili{background:#002D72;color:#fff;border-color:#002D72}
+        body.mu-otomatik #robotUygulaBtn{display:none!important}
+        #muUnuttum{display:block;margin-top:10px;font-size:13px;color:#002D72;text-decoration:underline;cursor:pointer;text-align:center}`;
     document.head.appendChild(stil);
 
     const pencere = (html) => {
@@ -198,7 +200,7 @@
             if (s1 !== s2) return hata('Şifreler aynı değil.');
             if (!excel) return hata('Lütfen personel Excel dosyasını seçin.');
             try {
-                M.kullaniciKaydet(ad, s1, 'admin');
+                M.kullaniciKaydet(ad, s1, 'yonetici');
                 M.dosyaYaz('isyonetim.xlsx', wbBase64(excel));
                 sessionStorage.clear();
                 location.reload();
@@ -216,36 +218,116 @@
     };
 
     const kullanicilarGoster = () => {
+        const tumBirimler = birimListesi();
         const p = pencere(`<h2>Kullanıcılar</h2>
-            <p>Yönetici tüm birimleri görür. Birim kullanıcısı yalnızca kendi biriminin kayıtlarını ve personelini görür.</p>
+            <p><b>Yönetici</b> her şeyi görür ve düzenler. <b>Kullanıcı</b> yalnızca yetki verilen birimlerin kayıtlarını ve personelini görür.</p>
             <table class="mu-tablo" id="muListe"></table>
-            <h2 style="font-size:16px;margin-top:18px">Yeni kullanıcı / şifre değiştir</h2>
+            <h2 style="font-size:16px;margin-top:18px" id="muFormBaslik">Yeni kullanıcı</h2>
             <label>Kullanıcı adı</label><input id="muYAd" autocomplete="off">
-            <label>Şifre</label><input id="muYSifre" type="password">
-            <label>Yetki</label><select id="muYRol"><option value="ilce">Birim kullanıcısı</option><option value="admin">Yönetici</option></select>
-            <label>Birim</label><select id="muYBirim">${birimListesi().map(b => `<option>${b}</option>`).join('')}</select>
+            <label>Şifre <span id="muSifreNot" style="font-weight:400;color:#6b7280"></span></label><input id="muYSifre" type="password">
+            <label>Yetki</label><select id="muYRol"><option value="kullanici">Kullanıcı</option><option value="yonetici">Yönetici</option></select>
+            <div id="muBirimAlan"><label>Yetkili birimler</label>
+                <label style="font-weight:600;display:flex;gap:6px;align-items:center"><input type="checkbox" id="muTum" style="width:auto"> Tüm birimler</label>
+                <div id="muBirimKutular" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;max-height:150px;overflow:auto;border:1px solid #e5e7eb;border-radius:8px;padding:6px">
+                ${tumBirimler.map(b => `<label style="font-weight:400;display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" data-birim="${esc(b)}" style="width:auto"> ${esc(b)}</label>`).join('')}</div></div>
             <div class="mu-hata" id="muHata"></div>
-            <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mu-btn gri" id="muKapat">Kapat</button><button class="mu-btn" id="muEkle">Kaydet</button></div>`);
-        const hata = (m) => { p.querySelector('#muHata').textContent = m; };
+            <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mu-btn gri" id="muYeni">Temizle</button><button class="mu-btn gri" id="muKapat">Kapat</button><button class="mu-btn" id="muEkle">Kaydet</button></div>`);
+        const $ = (q) => p.querySelector(q);
+        const hata = (m) => { $('#muHata').textContent = m; };
+        const alanGuncelle = () => {
+            $('#muBirimAlan').style.display = $('#muYRol').value === 'yonetici' ? 'none' : '';
+            p.querySelectorAll('[data-birim]').forEach(c => c.disabled = $('#muTum').checked);
+        };
+        const formDoldur = (k) => {
+            $('#muYAd').value = k ? k.ad : ''; $('#muYAd').readOnly = !!k; $('#muYSifre').value = '';
+            $('#muFormBaslik').textContent = k ? `Düzenle: ${k.ad}` : 'Yeni kullanıcı';
+            $('#muSifreNot').textContent = k ? '(boş bırakılırsa değişmez)' : '';
+            $('#muYRol').value = k && k.yonetici ? 'yonetici' : 'kullanici';
+            $('#muTum').checked = !!k && !k.yonetici && k.birimler === 'tumu';
+            p.querySelectorAll('[data-birim]').forEach(c => c.checked = !!(k && Array.isArray(k.birimler) && k.birimler.includes(c.dataset.birim)));
+            alanGuncelle(); hata('');
+        };
         const listele = () => {
-            p.querySelector('#muListe').innerHTML = '<tr><th>Kullanıcı</th><th>Yetki</th><th>Birim</th><th></th></tr>' +
-                M.kullaniciListesi().map(k => `<tr><td>${k.ad}</td><td>${k.role === 'admin' ? 'Yönetici' : 'Birim'}</td><td>${k.ilce}</td>
-                <td style="text-align:right"><button class="mu-btn kirmizi" style="padding:4px 10px;font-size:12px" data-sil="${k.ad}">Sil</button></td></tr>`).join('');
+            const liste = M.kullaniciListesi();
+            $('#muListe').innerHTML = '<tr><th>Kullanıcı</th><th>Yetki</th><th>Birimler</th><th></th></tr>' +
+                liste.map(k => `<tr><td>${esc(k.ad)}</td><td>${k.yonetici ? 'Yönetici' : 'Kullanıcı'}</td><td>${!Array.isArray(k.birimler) ? 'Tümü' : esc(k.birimler.join(', '))}</td>
+                <td style="text-align:right;white-space:nowrap"><button class="mu-btn gri" style="padding:4px 10px;font-size:12px" data-duz="${esc(k.ad)}">Düzenle</button>
+                <button class="mu-btn kirmizi" style="padding:4px 10px;font-size:12px" data-sil="${esc(k.ad)}">Sil</button></td></tr>`).join('');
+            p.querySelectorAll('[data-duz]').forEach(b => b.onclick = () => formDoldur(liste.find(k => k.ad === b.dataset.duz)));
             p.querySelectorAll('[data-sil]').forEach(b => b.onclick = () => {
                 if (!confirm(`'${b.dataset.sil}' kullanıcısı silinsin mi?`)) return;
                 try { M.kullaniciSil(b.dataset.sil); listele(); } catch (e) { hata(e.message); }
             });
         };
-        listele();
-        p.querySelector('#muYRol').onchange = (e) => { p.querySelector('#muYBirim').disabled = e.target.value === 'admin'; };
-        p.querySelector('#muKapat').onclick = () => p.remove();
-        p.querySelector('#muEkle').onclick = () => {
+        listele(); formDoldur(null);
+        $('#muYRol').onchange = alanGuncelle; $('#muTum').onchange = alanGuncelle;
+        $('#muYeni').onclick = () => formDoldur(null);
+        $('#muKapat').onclick = () => p.remove();
+        $('#muEkle').onclick = () => {
             hata('');
+            const birimler = $('#muTum').checked ? 'tumu' : [...p.querySelectorAll('[data-birim]:checked')].map(c => c.dataset.birim);
             try {
-                M.kullaniciKaydet(p.querySelector('#muYAd').value, p.querySelector('#muYSifre').value, p.querySelector('#muYRol').value, p.querySelector('#muYBirim').value);
-                p.querySelector('#muYAd').value = ''; p.querySelector('#muYSifre').value = '';
-                listele();
+                M.kullaniciKaydet($('#muYAd').value, $('#muYSifre').value, $('#muYRol').value, birimler);
+                formDoldur(null); listele();
             } catch (e) { hata(e.message); }
+        };
+    };
+
+    const sifreDegistirGoster = () => {
+        let k = null; try { k = JSON.parse(sessionStorage.getItem('loggedInUser')); } catch { }
+        const p = pencere(`<h2>Şifremi Değiştir</h2>
+            <label>Mevcut şifre</label><input id="muEski" type="password">
+            <label>Yeni şifre</label><input id="muY1" type="password">
+            <label>Yeni şifre (tekrar)</label><input id="muY2" type="password">
+            <div class="mu-hata" id="muHata"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mu-btn gri" id="muKapat">Vazgeç</button><button class="mu-btn" id="muTamam">Değiştir</button></div>`);
+        p.querySelector('#muKapat').onclick = () => p.remove();
+        p.querySelector('#muTamam').onclick = () => {
+            const y1 = p.querySelector('#muY1').value;
+            if (y1 !== p.querySelector('#muY2').value) return p.querySelector('#muHata').textContent = 'Yeni şifreler aynı değil.';
+            try { M.sifreDegistir(String(k.username || '').toLowerCase().trim(), p.querySelector('#muEski').value, y1); p.remove(); alert('Şifreniz değiştirildi.'); }
+            catch (e) { p.querySelector('#muHata').textContent = e.message; }
+        };
+    };
+
+    const sifremiUnuttumGoster = () => {
+        const kisiler = M.kullaniciListesi();
+        const p = pencere(`<h2><i class="fa-solid fa-unlock-keyhole"></i> Şifremi / Kullanıcı Adımı Unuttum</h2>
+            <p>Bu bilgisayardaki kullanıcılar aşağıda listelenir. Şifrenizi sıfırlamak için <b>Bilgisayar Kodu</b>'nu program sahibine
+            veya yöneticinize iletin; size <b>bugüne özel</b> bir Şifre Sıfırlama Kodu verilecektir.
+            Bir yönetici, Kullanıcılar ekranından da şifrenizi yenileyebilir.</p>
+            <label>Bilgisayar Kodu</label><input readonly value="${esc(M.bilgisayarKodu)}" style="font-family:monospace;font-size:16px;letter-spacing:2px;text-align:center;background:#f8fafc">
+            <label>Kullanıcı</label><select id="muSAd">${kisiler.map(k => `<option value="${esc(k.ad)}">${esc(k.ad)} (${k.yonetici ? 'Yönetici' : 'Kullanıcı'})</option>`).join('')}</select>
+            <label>Şifre Sıfırlama Kodu</label><textarea id="muSKod" rows="3" style="width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:12px;box-sizing:border-box"></textarea>
+            <label>Yeni şifre</label><input id="muS1" type="password">
+            <label>Yeni şifre (tekrar)</label><input id="muS2" type="password">
+            <div class="mu-hata" id="muHata"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mu-btn gri" id="muKapat">Vazgeç</button><button class="mu-btn" id="muTamam">Şifreyi Sıfırla</button></div>`);
+        p.querySelector('#muKapat').onclick = () => p.remove();
+        p.querySelector('#muTamam').onclick = () => {
+            const s1 = p.querySelector('#muS1').value;
+            if (s1 !== p.querySelector('#muS2').value) return p.querySelector('#muHata').textContent = 'Şifreler aynı değil.';
+            try { M.sifreSifirla(p.querySelector('#muSKod').value, p.querySelector('#muSAd').value, s1); p.remove(); alert('Şifre sıfırlandı. Yeni şifrenizle giriş yapabilirsiniz.'); }
+            catch (e) { p.querySelector('#muHata').textContent = e.message; }
+        };
+    };
+
+    const veriKlasoruGoster = (yonetici) => {
+        const p = pencere(`<h2><i class="fa-solid fa-folder-open"></i> Veri Klasörü</h2>
+            <p>Tüm kayıtlar ve günlük yedekler bu klasörde tutulur:</p>
+            <input readonly value="${esc(M.veriKlasoru)}" style="font-family:monospace;font-size:12px;background:#f8fafc">
+            ${yonetici ? `<p style="margin-top:10px">Klasörü değiştirirseniz (ör. ağ sürücüsü, USB, OneDrive klasörü) mevcut veriler yeni klasöre kopyalanır;
+            seçilen klasörde zaten veri varsa o verilerle çalışmayı da seçebilirsiniz. Eski klasör silinmez. Program yeniden başlar.</p>` : ''}
+            <div class="mu-hata" id="muHata"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="mu-btn gri" id="muKapat">Kapat</button>
+            <button class="mu-btn sari" id="muAc">Klasörü Aç</button>${yonetici ? '<button class="mu-btn" id="muDegistir">Klasörü Değiştir</button>' : ''}</div>`);
+        p.querySelector('#muKapat').onclick = () => p.remove();
+        p.querySelector('#muAc').onclick = () => M.klasoruAc();
+        const d = p.querySelector('#muDegistir');
+        if (d) d.onclick = async () => {
+            const s = await M.klasorDegistir();
+            if (s && s.durum === 'hata') p.querySelector('#muHata').textContent = s.mesaj;
+            else if (s && s.durum === 'ayni') p.querySelector('#muHata').textContent = 'Bu zaten mevcut veri klasörü.';
         };
     };
 
@@ -411,6 +493,7 @@
         secim.className = 'mu-robot-mod';
         const ciz = () => {
             const m = robotModu();
+            document.body.classList.toggle('mu-otomatik', m === 'otomatik');
             secim.innerHTML = `<span><i class="fa-solid fa-robot"></i> Robot:</span>
                 <button data-mod="oneri" class="${m === 'oneri' ? 'secili' : ''}" title="Robot önerir, siz 'Öneriyi Uygula' ile onaylarsınız">Öneri</button>
                 <button data-mod="otomatik" class="${m === 'otomatik' ? 'secili' : ''}" title="Robot önerdiği personeli kendisi seçer">Otomatik</button>`;
@@ -485,13 +568,14 @@
             b.onclick = fn;
             cikis.parentNode.insertBefore(b, cikis);
         };
-        if (kullanici && kullanici.role === 'admin') {
+        if (kullanici && kullanici.yonetici) {
             btn('muKullaniciBtn', 'fa-users-gear', 'Kullanıcılar', kullanicilarGoster);
             btn('muIsTuruBtn', 'fa-list-check', 'İş Türleri', isTurleriGoster);
             btn('muPersonelBtn', 'fa-user-pen', 'Personel', personelGoster);
         }
         btn('muGonderBtn', 'fa-envelope', 'Veri Gönder', veriGonder);
-        btn('muKlasorBtn', 'fa-folder-open', 'Veri Klasörü', () => M.klasoruAc());
+        btn('muSifreBtn', 'fa-key', 'Şifrem', sifreDegistirGoster);
+        btn('muKlasorBtn', 'fa-folder-open', 'Veri Klasörü', () => veriKlasoruGoster(!!(kullanici && kullanici.yonetici)));
     };
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -499,6 +583,11 @@
         const lisans = M.lisansDurumu();
         if (!lisans.gecerli) { lisansGoster(lisans.neden); return; }
         if (!M.kurulumVar()) { kurulumGoster(); return; }
+        const kutu = document.getElementById('login-box');
+        if (kutu && !document.getElementById('muUnuttum')) {
+            const a = document.createElement('a'); a.id = 'muUnuttum'; a.textContent = 'Kullanıcı adımı / şifremi unuttum';
+            a.onclick = sifremiUnuttumGoster; kutu.appendChild(a);
+        }
         const kontrol = setInterval(() => {
             const app = document.getElementById('main-app-wrapper');
             if (app && getComputedStyle(app).display !== 'none') {

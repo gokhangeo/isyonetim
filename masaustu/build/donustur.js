@@ -43,6 +43,19 @@ degistir('Kayıt No (MEGSİS)', 'Kayıt No', false);
 degistir('return p.sonIs && p.sonIs >= aktifSinir && p.tempo >= tempoSiniri[p.grup]; // düzenli iş alanlar', 'return true; // masaüstü: listedeki herkes aktif');
 degistir('liste = liste.filter(p => p.kisiIsler || p.tempo >= tempoSiniri[g]); ', '');
 
+// Çoklu birim yetkisi: yönetici olmayan kullanıcı yalnızca yetkili olduğu birimleri görür
+degistir('const users = window.masaustu.kullanicilar();', "const users = window.masaustu.kullanicilar();\n        const yetkiliSuz = (arr) => (currentUser && currentUser.birimler) ? arr.filter(k => currentUser.birimler.includes(String(k.Birim || '').trim())) : arr;");
+degistir('const userData = { username, role: user.role, ilce: user.ilce, personelBirimAdi: user.personelBirimAdi };', 'const userData = { username, role: user.role, ilce: user.ilce, personelBirimAdi: user.personelBirimAdi, birimler: user.birimler, yonetici: user.yonetici };');
+degistir(/(findSheetName\(originalWorkbook, 'Kayitlar'\)\];\s*\n\s*if \(sheet\) )(\w+) = XLSX\.utils\.sheet_to_json\(sheet\);/g, '$1$2 = yetkiliSuz(XLSX.utils.sheet_to_json(sheet));');
+degistir('if (kayitlarSheet) return XLSX.utils.sheet_to_json(kayitlarSheet);', 'if (kayitlarSheet) return yetkiliSuz(XLSX.utils.sheet_to_json(kayitlarSheet));');
+degistir('tumKayitlar = XLSX.utils.sheet_to_json(kayitlarSheet);', 'tumKayitlar = yetkiliSuz(XLSX.utils.sheet_to_json(kayitlarSheet));');
+degistir("if (currentUser.role === 'admin' || personelBirim === filterIlceName) {", "if ((currentUser.role === 'admin' && (!currentUser.birimler || currentUser.birimler.some(b => b.toLowerCase() === personelBirim))) || personelBirim === filterIlceName) {");
+degistir('list.splice(0, list.length, ...data);', "list.splice(0, list.length, ...data.filter(b => !currentUser.birimler || targetSheetName !== 'Birim' || currentUser.birimler.includes(String(b).trim())));");
+degistir('loggedInUserSpan.textContent = `${currentUser.ilce} (${currentUser.role})`;', "loggedInUserSpan.textContent = `${currentUser.username || ''} · ${currentUser.ilce} (${currentUser.yonetici ? 'yönetici' : 'kullanıcı'})`;");
+
+// Robot: "İş sadece bu kişilere verilir" kuralında bir gruptan kimse yoksa o gruba atama yapılmaz
+degistir('if (sadeceKisiler.length) liste = liste.filter(p => sadeceKisiler.includes(p.displayText));', "if (isSadece.length) { liste = liste.filter(p => sadeceKisiler.includes(p.displayText)); if (!sadeceKisiler.length) not = 'kuralda bu gruptan kişi yok'; }");
+
 if (/ghp_|api\.github\.com.*token [A-Za-z0-9]{10}/.test(s)) throw new Error('Anahtar kalıntısı bulundu');
 fs.writeFileSync(path.join(__dirname, '..', 'app', 'index.html'), s);
 console.log('app/index.html oluşturuldu.');
