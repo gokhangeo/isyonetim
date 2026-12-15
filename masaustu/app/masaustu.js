@@ -5,6 +5,11 @@
 // =====================================================================
 (() => {
     const M = window.masaustu;
+
+    // Windows'ta standart uyarı/onay kutusundan sonra yazı alanları klavye almıyordu: odağı geri ver
+    const asilAlert = window.alert.bind(window), asilConfirm = window.confirm.bind(window);
+    window.alert = (m) => { asilAlert(m); M.odakDuzelt(); };
+    window.confirm = (m) => { const c = asilConfirm(m); M.odakDuzelt(); return c; };
     const VARSAYILAN_ISLER = ['LİHKAB', 'HAZIR_BEYANNAME', 'MAHKEME KARARI', 'KAMULAŞTIRMA', '18-UYG.', 'DÜZELTME',
         'TOPLULAŞTIRMA', 'MAKS', 'ÇAP', 'APL.', 'AİLE KONUTU', '3091', 'MÜLK. RAPORU', '3B', 'PAYDAŞ KURUM TALEP',
         'CİNS DEĞ.', 'YAPISIZKEN YAPILI HALE GELME', 'YAPILIYKEN YAPISIZ HALE GELME', 'TARIMSAL CİNS DEĞ.',
@@ -106,7 +111,7 @@
     // ---------- Ortak pencere (modal) ----------
     const stil = document.createElement('style');
     stil.textContent = `
-        .mu-perde{position:fixed;inset:0;background:rgba(0,20,60,.75);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit}
+        .mu-perde{position:fixed;left:0;right:0;bottom:0;top:0;background:rgba(0,20,60,.75);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit}
         .mu-kutu{background:#fff;border-radius:14px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:28px;box-shadow:0 20px 50px rgba(0,0,0,.4);color:#1f2937}
         .mu-kutu h2{color:#002D72;font-size:22px;font-weight:800;margin:0 0 6px}
         .mu-kutu p{font-size:13px;color:#4b5563;margin:0 0 14px;line-height:1.5}
@@ -120,7 +125,29 @@
         .mu-tablo{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.mu-tablo td,.mu-tablo th{border-bottom:1px solid #e5e7eb;padding:6px;text-align:left}
         .mu-ust-btn{background:#fff;color:#002D72;font-weight:700;padding:4px 10px;border-radius:8px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;border:0;cursor:pointer}
         .mu-ust-btn i{font-size:16px}
-        #appTabs,#megsisView{display:none!important}`;
+        #appTabs,#megsisView{display:none!important}
+        #muBaslik{position:fixed;top:0;left:0;right:0;height:40px;z-index:2147483646;display:flex;align-items:center;gap:10px;padding:0 150px 0 14px;
+            background:linear-gradient(90deg,#001a45,#002D72 55%,#0a3d8f);color:#fff;-webkit-app-region:drag;user-select:none;box-shadow:0 2px 10px rgba(0,0,0,.35);font-family:inherit}
+        #muBaslik img{width:22px;height:22px;border-radius:6px}
+        #muBaslik .ad{font-weight:800;font-size:14px;letter-spacing:.3px}
+        #muBaslik .telif{font-size:11px;opacity:.6;margin-left:8px}
+        #main-app-wrapper header > div:nth-child(2){display:none}
+        #main-app-wrapper header{grid-template-columns:1fr auto!important}
+        #muBaslik .lisans{margin-left:auto;font-size:11px;background:rgba(251,176,59,.18);color:#FBB03B;padding:3px 10px;border-radius:999px;font-weight:700}
+        body{padding-top:40px!important}
+        #login-overlay{top:40px!important;height:calc(100% - 40px)!important}
+        .mu-perde{top:40px!important}
+        #main-app-wrapper header{border-radius:22px!important;box-shadow:0 10px 30px rgba(0,20,60,.35)!important}
+        #main-app-wrapper main{border-radius:22px!important;box-shadow:0 10px 30px rgba(0,20,60,.25)!important}
+        #main-app-wrapper main > div > div, #main-app-wrapper .rounded-lg{border-radius:16px}
+        #main-app-wrapper button{border-radius:12px}
+        #login-box{border-radius:24px!important}
+        .mu-kutu{border-radius:22px}
+        ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:10px;border:2px solid transparent;background-clip:padding-box}
+        .mu-robot-mod{display:flex;align-items:center;gap:4px;margin-bottom:8px;font-size:12px;font-weight:700;color:#002D72}
+        .mu-robot-mod span{margin-right:6px}
+        .mu-robot-mod button{border:1px solid #cbd5e1;background:#fff;color:#334155;padding:4px 14px;border-radius:999px!important;font-weight:700;cursor:pointer}
+        .mu-robot-mod button.secili{background:#002D72;color:#fff;border-color:#002D72}`;
     document.head.appendChild(stil);
 
     const pencere = (html) => {
@@ -137,10 +164,10 @@
         if (login) login.style.display = 'none';
         let excel = null;
         const p = pencere(`
-            <h2>İlk Kurulum</h2>
+            <h2>İlk Kurulum</h2><p>Programa her girişte kullanacağınız <b>size özel</b> kullanıcı adı ve şifreyi belirleyin.</p>
             <p>Hoş geldiniz. Program internetsiz çalışır; tüm kayıtlar bu bilgisayarda
             <b>${M.veriKlasoru}</b> klasörüne otomatik kaydedilir ve her gün yedeklenir.</p>
-            <label>Yönetici kullanıcı adı</label><input id="muAd" value="yonetici" autocomplete="off">
+            <label>Kullanıcı adınız</label><input id="muAd" placeholder="örn. ahmet" autocomplete="off">
             <label>Şifre</label><input id="muSifre" type="password">
             <label>Şifre (tekrar)</label><input id="muSifre2" type="password">
             <label>Personel listesi (Excel)</label>
@@ -150,7 +177,7 @@
             </div>
             <div id="muExcelBilgi" class="mu-tamam"></div>
             <p style="margin-top:10px">Excel'de <b>Personel</b> sayfası olmalı: Ad Soyad | Unvan | Birim.
-            İsteğe bağlı <b>Birim</b> ve <b>İşler</b> sayfaları da okunur. Personel daha sonra yönetici menüsünden yeniden aktarılabilir.</p>
+            İsteğe bağlı <b>Birim</b> ve <b>İşler</b> sayfaları da okunur. Personel daha sonra programın içinden de eklenip çıkarılabilir.</p>
             <div class="mu-hata" id="muHata"></div>
             <button class="mu-btn" id="muKur" style="width:100%;margin-top:6px">Kurulumu Tamamla</button>`);
         const hata = (m) => { p.querySelector('#muHata').textContent = m; };
@@ -283,6 +310,169 @@
         };
     };
 
+    // ---------- Personel yönetimi (yalnızca yönetici) ----------
+    const UNVANLAR = ['Mühendis', 'K.Mühendisi', 'S. Mühendis', 'Tekniker', 'K.Teknisyeni', 'Teknisyen', 'Kontrol Memuru'];
+    const personelGoster = () => {
+        const wb = XLSX.read(M.dosyaOku('isyonetim.xlsx'), { type: 'base64' });
+        const pAdi = sayfaBul(wb, 'personel');
+        const bAdi = sayfaBul(wb, 'birim');
+        let liste = pAdi ? XLSX.utils.sheet_to_json(wb.Sheets[pAdi], { header: 1, defval: '' }).slice(1)
+            .filter(r => String(r[0] || '').trim()).map(r => ({ ad: String(r[0]).trim(), unvan: String(r[1] || '').trim(), birim: String(r[2] || '').trim() })) : [];
+        let birimler = bAdi ? tekil(XLSX.utils.sheet_to_json(wb.Sheets[bAdi], { header: 1 }).map(r => r[0])) : [];
+        const p = pencere(`<h2>Personel</h2>
+            <p>Personel ekleyin, düzenleyin veya çıkarın; <b>Kaydet</b> ile kayıt dosyasına hemen yansır.
+            Unvanında "Mühendis" geçenler Mühendisler, "Tekniker/Teknisyen" geçenler Tekniker grubunda listelenir.
+            Ad değişikliği eski iş kayıtlarındaki adı değiştirmez.</p>
+            <datalist id="muUnvanlar">${UNVANLAR.map(u => `<option value="${esc(u)}">`).join('')}</datalist>
+            <div style="max-height:42vh;overflow:auto;border:1px solid #e5e7eb;border-radius:10px">
+            <table class="mu-tablo" style="margin:0"><thead><tr style="position:sticky;top:0;background:#f1f5f9"><th>#</th><th>Ad Soyad</th><th>Unvan</th><th>Birim</th><th></th></tr></thead><tbody id="muPListe"></tbody></table></div>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+                <button class="mu-btn sari" id="muPEkle">+ Personel Ekle</button>
+                <input id="muYeniBirim" placeholder="Yeni birim adı" style="flex:1;min-width:140px"><button class="mu-btn gri" id="muBirimEkle">+ Birim Ekle</button>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+                <button class="mu-btn gri" id="muPExcelAl">Excel'den Aktar</button>
+                <button class="mu-btn gri" id="muPExcelVer">Excel'e Aktar</button>
+            </div>
+            <div class="mu-hata" id="muHata"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mu-btn gri" id="muKapat">Vazgeç</button><button class="mu-btn" id="muPKaydet">Kaydet</button></div>`);
+        p.querySelector('.mu-kutu').style.maxWidth = '820px';
+        const hata = (m) => { p.querySelector('#muHata').textContent = m; };
+        const oku = () => {
+            liste = [...p.querySelectorAll('#muPListe tr')].map(tr => ({
+                ad: tr.querySelector('[data-a=ad]').value.trim().toLocaleUpperCase('tr-TR'),
+                unvan: tr.querySelector('[data-a=unvan]').value.trim(),
+                birim: tr.querySelector('[data-a=birim]').value
+            }));
+        };
+        const ciz = () => {
+            p.querySelector('#muPListe').innerHTML = liste.map((k, i) => `<tr>
+                <td style="color:#6b7280;width:28px">${i + 1}</td>
+                <td><input data-a="ad" value="${esc(k.ad)}" placeholder="AD SOYAD"></td>
+                <td style="width:170px"><input data-a="unvan" list="muUnvanlar" value="${esc(k.unvan)}" placeholder="Unvan"></td>
+                <td style="width:160px"><select data-a="birim">${[...new Set([...birimler, k.birim].filter(Boolean))].map(b => `<option ${b === k.birim ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></td>
+                <td style="width:40px"><button class="mu-btn kirmizi" style="padding:6px 9px" data-psil="${i}" title="Çıkar">✕</button></td></tr>`).join('');
+            p.querySelectorAll('[data-psil]').forEach(b => b.onclick = () => { oku(); const k = liste[+b.dataset.psil]; if (!k.ad || confirm(`${k.ad} listeden çıkarılsın mı?`)) { liste.splice(+b.dataset.psil, 1); ciz(); } });
+        };
+        ciz();
+        p.querySelector('#muPEkle').onclick = () => {
+            oku(); liste.push({ ad: '', unvan: '', birim: birimler[0] || '' }); ciz();
+            const kutu = p.querySelector('#muPListe').parentNode.parentNode; kutu.scrollTop = 1e6;
+            const son = p.querySelectorAll('[data-a=ad]'); son[son.length - 1].focus();
+        };
+        p.querySelector('#muBirimEkle').onclick = () => {
+            oku(); hata('');
+            const b = temizSayfaAdi(p.querySelector('#muYeniBirim').value);
+            if (!b) return;
+            if (birimler.some(x => x.toLocaleLowerCase('tr-TR') === b.toLocaleLowerCase('tr-TR'))) return hata('Bu birim zaten var.');
+            if (['kayitlar', 'personel', 'işler', 'birim', 'açıklama'].includes(b.toLocaleLowerCase('tr-TR'))) return hata('Bu ad birim adı olarak kullanılamaz.');
+            birimler.push(b); p.querySelector('#muYeniBirim').value = ''; ciz();
+        };
+        p.querySelector('#muPExcelAl').onclick = () => { p.remove(); personelAktar(); };
+        p.querySelector('#muPExcelVer').onclick = async () => {
+            oku();
+            const yeniWb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(yeniWb, XLSX.utils.aoa_to_sheet([['Ad Soyad', 'Unvan', 'Birim'], ...liste.map(k => [k.ad, k.unvan, k.birim])]), 'Personel');
+            XLSX.utils.book_append_sheet(yeniWb, XLSX.utils.aoa_to_sheet(birimler.map(b => [b])), 'Birim');
+            await M.dosyaKaydetDialog(wbBase64(yeniWb), 'Personel_Listesi.xlsx');
+        };
+        p.querySelector('#muKapat').onclick = () => p.remove();
+        p.querySelector('#muPKaydet').onclick = () => {
+            oku(); hata('');
+            const dolu = liste.filter(k => k.ad);
+            if (!dolu.length) return hata('En az bir personel olmalı.');
+            const bos = dolu.find(k => !k.unvan); if (bos) return hata(`${bos.ad} için unvan girin.`);
+            const ayni = dolu.find((k, i) => dolu.findIndex(x => x.ad === k.ad && x.unvan === k.unvan) !== i);
+            if (ayni) return hata(`${ayni.ad} (${ayni.unvan}) iki kez yazılmış.`);
+            const koy = (ad, mevcut, sayfa) => { if (mevcut) wb.Sheets[mevcut] = sayfa; else XLSX.utils.book_append_sheet(wb, sayfa, ad); };
+            koy('Personel', pAdi, XLSX.utils.aoa_to_sheet([['Ad Soyad', 'Unvan', 'Birim'], ...dolu.map(k => [k.ad, k.unvan, k.birim])]));
+            koy('Birim', bAdi, XLSX.utils.aoa_to_sheet(birimler.map(b => [b])));
+            birimler.forEach(b => { if (!sayfaBul(wb, b.toLocaleLowerCase('tr-TR'))) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([KAYIT_BASLIK]), b); });
+            try { M.dosyaYaz('isyonetim.xlsx', wbBase64(wb)); location.reload(); } catch (e) { hata(e.message); }
+        };
+    };
+
+    // ---------- Veri klasörünü zip'leyip e-postaya ekle ----------
+    const veriGonder = async () => {
+        try {
+            const s = await M.veriGonder();
+            if (s.yontem === 'outlook') alert(`Veriler zip'lendi ve yeni Outlook iletisine eklendi.\n\nZip dosyası: ${s.zip}`);
+            else alert(`Veriler zip'lendi:\n${s.zip}\n\nE-posta programınız açıldı ve dosyanın bulunduğu klasör gösterildi. Zip dosyasını iletiye sürükleyip ekleyin.`);
+        } catch (e) { alert('Veriler hazırlanamadı: ' + e.message); }
+    };
+
+    // ---------- Robot modu: Otomatik / Öneri ----------
+    const robotModu = () => { try { return localStorage.getItem('robotModu') || 'oneri'; } catch { return 'oneri'; } };
+    const robotModuKur = () => {
+        const kutu = document.getElementById('robotKutu');
+        if (!kutu || typeof window.robotOneriGoster !== 'function' || document.getElementById('muRobotMod')) return;
+        const secim = document.createElement('div');
+        secim.id = 'muRobotMod';
+        secim.className = 'mu-robot-mod';
+        const ciz = () => {
+            const m = robotModu();
+            secim.innerHTML = `<span><i class="fa-solid fa-robot"></i> Robot:</span>
+                <button data-mod="oneri" class="${m === 'oneri' ? 'secili' : ''}" title="Robot önerir, siz 'Öneriyi Uygula' ile onaylarsınız">Öneri</button>
+                <button data-mod="otomatik" class="${m === 'otomatik' ? 'secili' : ''}" title="Robot önerdiği personeli kendisi seçer">Otomatik</button>`;
+            secim.querySelectorAll('button').forEach(b => b.onclick = () => {
+                try { localStorage.setItem('robotModu', b.dataset.mod); } catch { }
+                sonAnahtar = ''; ciz(); window.robotOneriGoster();
+            });
+        };
+        kutu.parentNode.insertBefore(secim, kutu);
+        ciz();
+        let sonAnahtar = '', uyguluyor = false;
+        const asil = window.robotOneriGoster;
+        window.robotOneriGoster = (...a) => {
+            asil(...a);
+            if (!window.__robotSonuc) { sonAnahtar = ''; return; }
+            if (robotModu() !== 'otomatik' || uyguluyor) return;
+            const anahtar = ['isTuru', 'tarih', 'birim'].map(id => (document.getElementById(id) || {}).value).join('|');
+            if (anahtar === sonAnahtar) return;
+            sonAnahtar = anahtar;
+            uyguluyor = true;
+            try { window.robotOneriUygula(); } finally { uyguluyor = false; }
+        };
+        window.robotOneriGoster();
+    };
+
+    // ---------- Pencere başlık çubuğu ----------
+    const baslikEkle = () => {
+        if (document.getElementById('muBaslik')) return;
+        const l = M.lisansDurumu();
+        const b = document.createElement('div');
+        b.id = 'muBaslik';
+        b.innerHTML = `<img src="simge.png" alt=""><span class="ad">İş Yönetim Sistemi</span><span class="telif">© Gökhan ELGÜL tarafından tasarlanmıştır.</span>
+            ${l.gecerli && l.ad ? `<span class="lisans"><i class="fa-solid fa-key"></i> ${esc(l.ad)}${l.bitis ? ' · ' + l.bitis.split('-').reverse().join('.') + "'e kadar" : ''}</span>` : ''}`;
+        document.body.prepend(b);
+    };
+
+    // ---------- Lisans ekranı ----------
+    const lisansGoster = (neden) => {
+        const login = document.getElementById('login-overlay');
+        if (login) login.style.display = 'none';
+        const p = pencere(`<h2><i class="fa-solid fa-key"></i> Lisans Etkinleştirme</h2>
+            <p>Bu program yalnızca lisans verilen bilgisayarlarda çalışır. Aşağıdaki <b>Bilgisayar Kodu</b>'nu program sahibine gönderin;
+            size bu bilgisayara özel bir <b>Lisans Kodu</b> verilecektir.</p>
+            <label>Bilgisayar Kodu</label>
+            <div style="display:flex;gap:8px"><input id="muMakine" readonly value="${esc(M.bilgisayarKodu)}" style="font-family:monospace;font-size:18px;letter-spacing:2px;text-align:center;background:#f8fafc">
+            <button class="mu-btn sari" id="muKopyala">Kopyala</button></div>
+            <label>Lisans Kodu</label>
+            <textarea id="muLisans" rows="4" style="width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:12px;box-sizing:border-box" placeholder="Size gönderilen lisans kodunu buraya yapıştırın"></textarea>
+            <div class="mu-hata" id="muHata">${esc(neden || '')}</div>
+            <button class="mu-btn" id="muEtkinlestir" style="width:100%">Etkinleştir</button>`);
+        p.querySelector('#muKopyala').onclick = async () => {
+            try { await navigator.clipboard.writeText(M.bilgisayarKodu); } catch { p.querySelector('#muMakine').select(); document.execCommand('copy'); }
+            p.querySelector('#muKopyala').textContent = 'Kopyalandı ✓';
+        };
+        p.querySelector('#muEtkinlestir').onclick = () => {
+            const d = M.lisansKaydet(p.querySelector('#muLisans').value);
+            if (!d.gecerli) { p.querySelector('#muHata').textContent = d.neden; return; }
+            alert(`Lisans etkinleştirildi${d.ad ? ': ' + d.ad : ''}.`);
+            location.reload();
+        };
+    };
+
     const ustButonlariEkle = () => {
         const cikis = document.getElementById('logoutBtn');
         if (!cikis || document.getElementById('muKlasorBtn')) return;
@@ -298,16 +488,23 @@
         if (kullanici && kullanici.role === 'admin') {
             btn('muKullaniciBtn', 'fa-users-gear', 'Kullanıcılar', kullanicilarGoster);
             btn('muIsTuruBtn', 'fa-list-check', 'İş Türleri', isTurleriGoster);
-            btn('muPersonelBtn', 'fa-file-import', 'Personel Aktar', personelAktar);
+            btn('muPersonelBtn', 'fa-user-pen', 'Personel', personelGoster);
         }
+        btn('muGonderBtn', 'fa-envelope', 'Veri Gönder', veriGonder);
         btn('muKlasorBtn', 'fa-folder-open', 'Veri Klasörü', () => M.klasoruAc());
     };
 
     document.addEventListener('DOMContentLoaded', () => {
+        baslikEkle();
+        const lisans = M.lisansDurumu();
+        if (!lisans.gecerli) { lisansGoster(lisans.neden); return; }
         if (!M.kurulumVar()) { kurulumGoster(); return; }
         const kontrol = setInterval(() => {
             const app = document.getElementById('main-app-wrapper');
-            if (app && getComputedStyle(app).display !== 'none') { ustButonlariEkle(); clearInterval(kontrol); }
-        }, 500);
+            if (app && getComputedStyle(app).display !== 'none') {
+                ustButonlariEkle();
+                if (document.getElementById('robotKutu') && typeof window.robotOneriGoster === 'function') { robotModuKur(); clearInterval(kontrol); }
+            }
+        }, 400);
     });
 })();

@@ -112,5 +112,7 @@ contextBridge.exposeInMainWorld('masaustu', {
   },
   excelSec: () => ipcRenderer.invoke('excelSec'),
   dosyaKaydetDialog: (base64, ad) => ipcRenderer.invoke('dosyaKaydetDialog', base64, ad),
-  klasoruAc: () => ipcRenderer.invoke('klasoruAc')
+  klasoruAc: () => ipcRenderer.invoke('klasoruAc'),
+  veriGonder: () => ipcRenderer.invoke('veriGonder'),
+  odakDuzelt: () => ipcRenderer.send('odakDuzelt')
 });

@@ -38,6 +38,11 @@ degistir(/GitHub'a/g, 'bilgisayara', false);
 degistir(/GitHub API Hatası/g, 'Dosya Hatası', false);
 degistir('Kayıt No (MEGSİS)', 'Kayıt No', false);
 
+// Robot: masaüstünde personel listesi elle yönetildiği için listedeki herkes aktif sayılır
+// (web sürümündeki "son 90 günde düzenli iş alan" süzgeci yeni kurulumda hep aynı kişiyi seçtiriyordu)
+degistir('return p.sonIs && p.sonIs >= aktifSinir && p.tempo >= tempoSiniri[p.grup]; // düzenli iş alanlar', 'return true; // masaüstü: listedeki herkes aktif');
+degistir('liste = liste.filter(p => p.kisiIsler || p.tempo >= tempoSiniri[g]); ', '');
+
 if (/ghp_|api\.github\.com.*token [A-Za-z0-9]{10}/.test(s)) throw new Error('Anahtar kalıntısı bulundu');
 fs.writeFileSync(path.join(__dirname, '..', 'app', 'index.html'), s);
 console.log('app/index.html oluşturuldu.');

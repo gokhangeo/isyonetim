@@ -2,6 +2,9 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const { execFile, spawn } = require('child_process');
+const AdmZip = require('adm-zip');
 
 // Veriler: Belgeler\IsYonetimVerileri (yedeklenmesi kolay, kullanıcının gördüğü yer)
 const VERI_KLASORU = path.join(app.getPath('documents'), 'IsYonetimVerileri');
@@ -31,12 +34,53 @@ ipcMain.handle('dosyaKaydetDialog', async (e, base64, varsayilanAd) => {
 
 ipcMain.handle('klasoruAc', () => shell.openPath(VERI_KLASORU));
 
+// Windows'ta onay/uyarı kutusu kapanınca yazı alanlarının klavye almaması hatasına çözüm
+ipcMain.on('odakDuzelt', (e) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w) return;
+  w.blur(); w.focus(); e.sender.focus();
+});
+
+// Outlook kurulu mu? (kayıt defterinden yolunu bul)
+const outlookYolu = () => new Promise((coz) => {
+  if (process.platform !== 'win32') return coz(null);
+  execFile('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\OUTLOOK.EXE', '/ve'], { windowsHide: true }, (hata, cikti) => {
+    const yol = !hata && (String(cikti).match(/REG_SZ\s+(.+\.exe)/i) || [])[1];
+    coz(yol && fs.existsSync(yol.trim()) ? yol.trim() : null);
+  });
+});
+
+// Veri klasörünü zip'le, e-postaya ekle
+ipcMain.handle('veriGonder', async () => {
+  const tarih = new Date().toISOString().slice(0, 10);
+  const zipYolu = path.join(app.getPath('documents'), `IsYonetim_Veriler_${tarih}.zip`);
+  const zip = new AdmZip();
+  for (const ad of fs.readdirSync(VERI_KLASORU)) {
+    const tam = path.join(VERI_KLASORU, ad);
+    if (ad === 'yedekler' || ad.endsWith('.tmp')) continue;
+    if (fs.statSync(tam).isFile()) zip.addLocalFile(tam);
+  }
+  zip.writeZip(zipYolu);
+  const konu = `İş Yönetim Sistemi verileri - ${tarih.split('-').reverse().join('.')}`;
+  const outlook = await outlookYolu();
+  if (outlook) {
+    spawn(outlook, ['/c', 'ipm.note', '/m', `?subject=${encodeURIComponent(konu)}`, '/a', zipYolu], { detached: true, stdio: 'ignore' }).unref();
+    return { zip: zipYolu, yontem: 'outlook' };
+  }
+  shell.showItemInFolder(zipYolu);
+  await shell.openExternal(`mailto:?subject=${encodeURIComponent(konu)}&body=${encodeURIComponent('Ekteki zip dosyası: ' + zipYolu)}`);
+  return { zip: zipYolu, yontem: 'mailto' };
+});
+
 function pencereOlustur() {
   const pencere = new BrowserWindow({
     width: 1400, height: 900, minWidth: 1000, minHeight: 650,
     title: 'İş Yönetim Sistemi',
-    icon: path.join(__dirname, 'build', 'icon.png'),
+    icon: path.join(__dirname, 'app', 'simge.png'),
     autoHideMenuBar: true,
+    backgroundColor: '#001a45',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#001a45', symbolColor: '#ffffff', height: 40 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
