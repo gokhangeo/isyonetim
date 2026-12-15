@@ -14,9 +14,9 @@ const degistir = (eski, yeni, zorunlu = true) => {
 };
 
 // Ortak klasör: kayıt eklemeden/silmeden önce başka bilgisayarın yaptığı değişiklikleri al
-const TAZELE = "if (window.masaustu.dosyaDegistiMi('isyonetim.xlsx')) { originalWorkbook = XLSX.read(window.masaustu.dosyaOku('isyonetim.xlsx'), { type: 'base64' }); }\n                ";
-degistir("updateSyncStatus('status-syncing', 'Yeni kayıt ekleniyor...');\n\n            try {\n                ", "updateSyncStatus('status-syncing', 'Yeni kayıt ekleniyor...');\n\n            try {\n                " + TAZELE);
-degistir("updateSyncStatus('status-syncing', 'Kayıt siliniyor...');\n             \n            try {\n                ", "updateSyncStatus('status-syncing', 'Kayıt siliniyor...');\n             \n            try {\n                " + TAZELE);
+const TAZELE = "if (window.masaustu.dosyaDegistiMi('isyonetim.xlsx')) { originalWorkbook = XLSX.read(window.masaustu.dosyaOku('isyonetim.xlsx'), { type: 'base64' }); } ";
+degistir(/(updateSyncStatus\('status-syncing', 'Yeni kayıt ekleniyor\.\.\.'\);\s*try \{\s*)/, '$1' + TAZELE);
+degistir(/(updateSyncStatus\('status-syncing', 'Kayıt siliniyor\.\.\.'\);\s*try \{\s*)/, '$1' + TAZELE);
 
 // Dış kaynaklar -> program içindeki kopyalar
 degistir(/<script src="https:\/\/cdn\.tailwindcss\.com"><\/script>/, '<link rel="stylesheet" href="vendor/tailwind.css">');
