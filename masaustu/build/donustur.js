@@ -47,7 +47,7 @@ degistir('Kayıt No (MEGSİS)', 'Kayıt No', false);
 // Robot: masaüstünde personel listesi elle yönetildiği için listedeki herkes aktif sayılır
 // (web sürümündeki "son 90 günde düzenli iş alan" süzgeci yeni kurulumda hep aynı kişiyi seçtiriyordu)
 degistir('return p.sonIs && p.sonIs >= aktifSinir && p.tempo >= tempoSiniri[p.grup]; // düzenli iş alanlar', 'return true; // masaüstü: listedeki herkes aktif');
-degistir('liste = liste.filter(p => p.kisiIsler || p.tempo >= tempoSiniri[g]); ', '');
+degistir('liste = liste.filter(p => p.kisiIsler || p.muaf || p.tempo >= tempoSiniri[g]); ', '');
 
 // Çoklu birim yetkisi: yönetici olmayan kullanıcı yalnızca yetkili olduğu birimleri görür
 degistir('const users = window.masaustu.kullanicilar();', "const users = window.masaustu.kullanicilar();\n        const yetkiliSuz = (arr) => (currentUser && currentUser.birimler) ? arr.filter(k => currentUser.birimler.includes(String(k.Birim || '').trim())) : arr;");
@@ -60,7 +60,7 @@ degistir('list.splice(0, list.length, ...data);', "list.splice(0, list.length, .
 degistir('loggedInUserSpan.textContent = `${currentUser.ilce} (${currentUser.role})`;', "loggedInUserSpan.textContent = `${currentUser.username || ''} · ${currentUser.ilce} (${currentUser.yonetici ? 'yönetici' : 'kullanıcı'})`;");
 
 // Robot: "İş sadece bu kişilere verilir" kuralında bir gruptan kimse yoksa o gruba atama yapılmaz
-degistir('if (sadeceKisiler.length) liste = liste.filter(p => sadeceKisiler.includes(p.displayText));', "if (isSadece.length) { liste = liste.filter(p => sadeceKisiler.includes(p.displayText)); if (!sadeceKisiler.length) not = 'kuralda bu gruptan kişi yok'; }");
+// ("Sadece" kuralı düzeltmesi artık web sürümünde de var)
 
 if (/ghp_|api\.github\.com.*token [A-Za-z0-9]{10}/.test(s)) throw new Error('Anahtar kalıntısı bulundu');
 fs.writeFileSync(path.join(__dirname, '..', 'app', 'index.html'), s);
