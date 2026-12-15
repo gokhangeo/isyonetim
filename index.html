@@ -369,6 +369,7 @@
                 <div>
                     <div class="flex flex-wrap justify-between items-center gap-4">
                         <h3 class="text-lg font-semibold text-fb-blue border-b-2 border-fb-yellow pb-2 mb-4 flex-grow">İş Listesi</h3>
+                        <button id="pfFiltreBtn" type="button" onclick="window.pfFiltreDegistir()" title="Yalnızca MEGSİS'teki görevli personeli farklı olan kayıtları göster" class="hidden mb-4 px-3 py-1.5 rounded-lg text-xs font-bold border border-red-300 bg-red-50 text-red-700 hover:bg-red-100 whitespace-nowrap"></button>
                         <div class="relative w-full sm:w-72 mb-4">
                             <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
                             <input type="search" id="isListesiArama" placeholder="Kayıt no, iş, personel, birim ara..." class="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-fb-blue focus:border-fb-blue">
@@ -2584,7 +2585,17 @@
 
         const kayitListesiniGuncelle = () => {
             kayitListesi.innerHTML = '';
-            const filtreliKayitlar = isListesiFiltrele(tumKayitlar);
+            let filtreliKayitlar = isListesiFiltrele(tumKayitlar);
+            // MEGSİS personel farkı filtresi
+            const farkliMi = (k) => { const no = String(k['Kayıt No'] || '').trim(); return megsisPersonel.has(no) && personelFarki(k.Personeller, megsisPersonel.get(no)).length > 0; };
+            const farkSayisi = filtreliKayitlar.filter(farkliMi).length;
+            const pfBtn = document.getElementById('pfFiltreBtn');
+            if (pfBtn) {
+                pfBtn.classList.toggle('hidden', !farkSayisi && !window.pfSadeceFark);
+                pfBtn.innerHTML = window.pfSadeceFark ? `<i class="fa-solid fa-xmark"></i> Farkları gizle · tümünü göster` : `<i class="fa-solid fa-triangle-exclamation"></i> MEGSİS farkı (${farkSayisi})`;
+                pfBtn.classList.toggle('ring-2', !!window.pfSadeceFark); pfBtn.classList.toggle('ring-red-400', !!window.pfSadeceFark);
+            }
+            if (window.pfSadeceFark) filtreliKayitlar = filtreliKayitlar.filter(farkliMi);
             const sayac = document.getElementById('isListesiSayac');
             if (sayac) sayac.textContent = `${filtreliKayitlar.length} kayıt`;
             const sortedKayitlar = [...filtreliKayitlar].sort((a, b) => {
@@ -2610,14 +2621,15 @@
                         <td class="px-3 py-3 text-sm text-gray-500 truncate text-center">${kayit['Parsel Sayısı'] || ''}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 truncate" title="${kayit.İş}">${kayit.İş || ''}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 whitespace-normal break-words">${kayit.Personeller || ''}${(() => { const no = String(kayit['Kayıt No'] || '').trim(); if (!megsisPersonel.has(no)) return ''; const f = personelFarki(kayit.Personeller, megsisPersonel.get(no)); return f.length ? ` <span title="${f.join('&#10;').replace(/"/g, '&quot;')}" class="pf-uyari"><i class="fa-solid fa-triangle-exclamation"></i> MEGSİS'te farklı</span>` : ''; })()}</td>
-                        <td class="px-3 py-3 text-sm font-medium text-center whitespace-nowrap">
-                            <button class="text-fb-blue hover:text-fb-yellow mr-3" onclick="window.duzelt(${originalIndex})"><i class="fa-solid fa-pen-to-square"></i> Düzelt</button>
-                            <button class="text-red-600 hover:text-red-900" onclick="window.sil(${originalIndex})"><i class="fa-solid fa-trash-alt"></i> Sil</button>
+                        <td class="px-2 py-2 text-sm font-medium text-center" style="width:72px">
+                            <button class="block w-full text-fb-blue hover:text-fb-yellow whitespace-nowrap" onclick="window.duzelt(${originalIndex})"><i class="fa-solid fa-pen-to-square"></i> Düzelt</button>
+                            <button class="block w-full mt-1 text-red-600 hover:text-red-900 whitespace-nowrap" onclick="window.sil(${originalIndex})"><i class="fa-solid fa-trash-alt"></i> Sil</button>
                         </td>
                     </tr>`;
                 tableHtml += row;
             });
             kayitListesi.innerHTML = tableHtml;
+            if (window.isyKayitGonder) window.isyKayitGonder();
             if (bekleyenKayit) { const k = bekleyenKayit; bekleyenKayit = null; setTimeout(() => window.kayitGoster(k), 100); }
         };
          
@@ -2943,6 +2955,16 @@
             if (megsis && !f.getAttribute('src')) f.src = MEGSIS_URL + '?v=' + Date.now();
             if (!megsis) megsisVerisiniYukle();
         };
+        // MEGSİS sekmesine güncel kayıt no + personel listesini gönder
+        window.pfFiltreDegistir = () => { window.pfSadeceFark = !window.pfSadeceFark; kayitListesiniGuncelle(); };
+        window.isyKayitGonder = () => {
+            const f = document.getElementById('megsisFrame');
+            if (!f || !f.contentWindow || !f.getAttribute('src')) return;
+            let liste = tumKayitlar;
+            try { const n = originalWorkbook && findSheetName(originalWorkbook, 'Kayitlar'); if (n && originalWorkbook.Sheets[n]) liste = XLSX.utils.sheet_to_json(originalWorkbook.Sheets[n]); } catch (e) { }
+            if (!liste || !liste.length) return;
+            f.contentWindow.postMessage({ tip: 'isyKayitlari', kayitlar: liste.map(k => [String(k['Kayıt No'] || '').trim(), k.Personeller || '']) }, location.origin);
+        };
         window.megsisBasvuruAc = (no) => {
             const f = document.getElementById('megsisFrame');
             if (!f.getAttribute('src')) f.src = MEGSIS_URL + '?v=' + Date.now() + '&basvuru=' + encodeURIComponent(no);
@@ -2974,6 +2996,7 @@
         window.addEventListener('message', (e) => {
             if (e.origin !== location.origin) return;
             if (e.data && e.data.tip === 'kayitGoster') window.kayitGoster(e.data.no);
+            if (e.data && e.data.tip === 'isyKayitIste') window.isyKayitGonder();
         });
         megsisVerisiniYukle();
         initAnimatedBackground();
