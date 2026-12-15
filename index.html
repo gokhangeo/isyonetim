@@ -83,6 +83,8 @@
         .megsis-link{color:#002d72;text-decoration:underline;cursor:pointer;font-weight:700}
         tr.kayit-vurgu td{background:#ffed00 !important;color:#002d72 !important;font-weight:700}
         .megsis-link:hover{color:#b45309}
+            .pf-uyari{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:8px;background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;cursor:help;white-space:nowrap;animation:pfYan 1.4s ease-in-out infinite}
+        @keyframes pfYan{0%,100%{opacity:1}50%{opacity:.45}}
     </style>
 </head>
 <body class="bg-gray-100 font-sans">
@@ -2607,8 +2609,8 @@
                         <td class="px-3 py-3 text-sm text-gray-500 truncate">${kayit.Birim || ''}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 truncate text-center">${kayit['Parsel Sayısı'] || ''}</td>
                         <td class="px-3 py-3 text-sm text-gray-500 truncate" title="${kayit.İş}">${kayit.İş || ''}</td>
-                        <td class="px-3 py-3 text-sm text-gray-500 whitespace-normal break-words">${kayit.Personeller || ''}</td>
-                        <td class="px-3 py-3 text-sm font-medium text-center">
+                        <td class="px-3 py-3 text-sm text-gray-500 whitespace-normal break-words">${kayit.Personeller || ''}${(() => { const no = String(kayit['Kayıt No'] || '').trim(); if (!megsisPersonel.has(no)) return ''; const f = personelFarki(kayit.Personeller, megsisPersonel.get(no)); return f.length ? ` <span title="${f.join('&#10;').replace(/"/g, '&quot;')}" class="pf-uyari"><i class="fa-solid fa-triangle-exclamation"></i> MEGSİS'te farklı</span>` : ''; })()}</td>
+                        <td class="px-3 py-3 text-sm font-medium text-center whitespace-nowrap">
                             <button class="text-fb-blue hover:text-fb-yellow mr-3" onclick="window.duzelt(${originalIndex})"><i class="fa-solid fa-pen-to-square"></i> Düzelt</button>
                             <button class="text-red-600 hover:text-red-900" onclick="window.sil(${originalIndex})"><i class="fa-solid fa-trash-alt"></i> Sil</button>
                         </td>
@@ -2893,6 +2895,32 @@
         // ===== MEGSİS entegrasyonu =====
         const MEGSIS_URL = 'https://gokhangeo.github.io/megsis/';
         var megsisBasvurulari = new Set();
+        let megsisPersonel = new Map();
+        // ---- İki uygulama arasında görevli personel karşılaştırması ----
+        // Soyadı aynı, adı kısaltılmış (H.) veya ikinci adı eksik yazılmış isimler aynı kişi sayılır
+        const pfNorm = (s) => String(s || '').replace(/\(.*?\)/g, '').toLocaleUpperCase('tr-TR').replace(/\./g, '. ').replace(/\s+/g, ' ').trim();
+        const pfAyniKisi = (a, b) => {
+            a = pfNorm(a).split(' '); b = pfNorm(b).split(' ');
+            if (!a[0] || !b[0] || a[a.length - 1] !== b[b.length - 1]) return false;
+            const [k, u] = a.length <= b.length ? [a, b] : [b, a];
+            const ui = u.slice(0, -1);
+            const tm = (t, x) => t === x || (t.endsWith('.') && x.startsWith(t.slice(0, -1))) || (x.endsWith('.') && t.startsWith(x.slice(0, -1)));
+            return k.slice(0, -1).every(t => ui.some(x => tm(t, x)));
+        };
+        // isyPersoneller: "AD SOYAD (Unvan), ..." ; megsisKayitlari: [{muhendis, tekniker}] -> farklar dizisi (boşsa uyumlu)
+        const personelFarki = (isyPersoneller, megsisKayitlari) => {
+            const m = [], t = [];
+            String(isyPersoneller || '').split(',').map(x => x.trim()).filter(Boolean).forEach(p => (/tekni/i.test(p) ? t : m).push(p));
+            let enIyi = null;
+            for (const g of megsisKayitlari) {
+                const f = [];
+                if (pfNorm(g.muhendis) && !m.some(x => pfAyniKisi(x, g.muhendis))) f.push(`Mühendis: MEGSİS'te ${g.muhendis}, İş Yönetimi'nde ${m.map(pfNorm).join(', ') || '-'}`);
+                if (pfNorm(g.tekniker) && !t.some(x => pfAyniKisi(x, g.tekniker))) f.push(`Tekniker: MEGSİS'te ${g.tekniker}, İş Yönetimi'nde ${t.map(pfNorm).join(', ') || '-'}`);
+                if (!f.length) return [];
+                if (!enIyi || f.length < enIyi.length) enIyi = f;
+            }
+            return enIyi || [];
+        };
         const megsisVerisiniYukle = async () => {
             try {
                 const res = await fetch(MEGSIS_URL + 'data.json?t=' + Date.now(), { cache: 'no-store' });
@@ -2900,6 +2928,8 @@
                 const data = await res.json();
                 const liste = Array.isArray(data) ? data : [...(data.megsis || []), ...(data.ebys || [])];
                 megsisBasvurulari = new Set(liste.map(i => String(i.basvuruNo || '').replace('#','').trim()).filter(Boolean));
+                megsisPersonel = new Map();
+                liste.forEach(i => { const no = String(i.basvuruNo || '').replace('#','').trim(); if (no) { if (!megsisPersonel.has(no)) megsisPersonel.set(no, []); megsisPersonel.get(no).push(i); } });
                 if (typeof kayitListesiniGuncelle === 'function' && tumKayitlar.length) kayitListesiniGuncelle();
             } catch (e) { console.warn('MEGSİS verisi okunamadı', e); }
         };
