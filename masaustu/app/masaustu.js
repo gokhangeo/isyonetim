@@ -149,6 +149,9 @@
         .mu-robot-mod button{border:1px solid #cbd5e1;background:#fff;color:#334155;padding:4px 14px;border-radius:999px!important;font-weight:700;cursor:pointer}
         .mu-robot-mod button.secili{background:#002D72;color:#fff;border-color:#002D72}
         body.mu-otomatik #robotUygulaBtn{display:none!important}
+        @keyframes muYanSon{0%,100%{opacity:1}50%{opacity:.25}}
+        .mu-yanson{animation:muYanSon 1.1s ease-in-out infinite}
+        .mu-ust-btn{position:relative}.mu-uyari-nokta{position:absolute;top:-4px;right:-4px;background:#dc2626;color:#fff;border-radius:999px;width:18px;height:18px;font-size:11px;display:flex;align-items:center;justify-content:center;font-weight:800}
         #muUnuttum{display:block;margin-top:12px;font-size:14px;font-weight:600;color:#FBB03B;text-decoration:underline;cursor:pointer;text-align:center}#muUnuttum:hover{color:#fff}`;
     document.head.appendChild(stil);
 
@@ -210,7 +213,7 @@
 
     // ---------- 3) Yönetici araçları ----------
     const birimListesi = () => {
-        const b = M.dosyaOku('isyonetim.xlsx');
+        const b = M.dosyaOku('isyonetim.xlsx', true);
         if (!b) return [];
         const wb = XLSX.read(b, { type: 'base64' });
         const s = sayfaBul(wb, 'birim');
@@ -312,23 +315,62 @@
         };
     };
 
+    const ORTAK_KURALLAR = `<ul style="font-size:13px;line-height:1.55;color:#334155;padding-left:20px;margin:6px 0;list-style:disc">
+        <li><b>Tek ortak klasör:</b> Birden çok bilgisayar kullanılacaksa veri klasörü sunucudaki <b>paylaşımlı ağ klasörü</b> olmalı (ör. <code>\\\\SUNUCU\\IsYonetim</code>). Her bilgisayar kendi masaüstünde/Belgeler'inde ayrı klasör kullanırsa kayıtlar bölünür ve birleştirilemez.</li>
+        <li><b>Sürücü harfi yerine ağ yolu</b> seçin: Z: gibi harfler bilgisayardan bilgisayara değişebilir.</li>
+        <li><b>Kayıt sorumlusu:</b> Mümkünse iş kaydını tek kişi (veya birim başına tek kişi) yapsın; diğerleri görüntüleme ve rapor için kullansın.</li>
+        <li>Aynı anda kayıt yapılırsa program dosyayı <b>kilitler</b>, başka bilgisayarın eklediği kayıtları önce alır, sonra sizinkini ekler; kimsenin kaydı ezilmez. Nadiren "tekrar deneyin" uyarısı görebilirsiniz.</li>
+        <li>Klasörü <b>OneDrive/Google Drive</b> gibi eşitleme klasörlerinde ortak kullanmayın; iki bilgisayar aynı anda çalışırsa "çakışan kopya" dosyaları oluşur. Bu klasörler yalnızca tek bilgisayarlı yedek için uygundur.</li>
+        <li>Paylaşım izni: Kullanacak herkesin klasörde <b>okuma + yazma</b> yetkisi olmalı. Yetkisi olmayan bilgisayar kayıt yapamaz.</li>
+        <li>Ağ bağlantısı koptuğunda program başka klasöre <b>kendiliğinden geçmez</b>, uyarı verir. Bağlantı gelince "Tekrar Dene" ile devam edin; asla geçici olarak yerel klasöre kayıt yapmayın.</li>
+        <li>Sunucudaki klasör ayrıca düzenli yedeklenmelidir; program günlük yedekleri <code>yedekler</code> klasörüne alır.</li>
+        <li>Programı kapatırken kaydın tamamlandığını ("başarıyla eklendi") görün; kayıt sırasında bilgisayarı kapatmayın.</li></ul>`;
+
     const veriKlasoruGoster = (yonetici) => {
+        const ag = M.agKlasoruMu();
+        const aktif = M.aktifOturumlar();
         const p = pencere(`<h2><i class="fa-solid fa-folder-open"></i> Veri Klasörü</h2>
             <p>Tüm kayıtlar ve günlük yedekler bu klasörde tutulur:</p>
             <input readonly value="${esc(M.veriKlasoru)}" style="font-family:monospace;font-size:12px;background:#f8fafc">
-            ${yonetici ? `<p style="margin-top:10px">Klasörü değiştirirseniz (ör. ağ sürücüsü, USB, OneDrive klasörü) mevcut veriler yeni klasöre kopyalanır;
-            seçilen klasörde zaten veri varsa o verilerle çalışmayı da seçebilirsiniz. Eski klasör silinmez. Program yeniden başlar.</p>` : ''}
+            <div class="mu-yanson" style="margin-top:8px;padding:9px 12px;border-radius:10px;font-size:13px;font-weight:700;${ag ? 'background:#fee2e2;color:#991b1b' : 'background:#fef3c7;color:#92400e'}">
+              <i class="fa-solid fa-triangle-exclamation"></i> ${ag ? 'DİKKAT: ORTAK AĞ KLASÖRÜ kullanılıyor.' : 'DİKKAT: Veriler YALNIZCA BU BİLGİSAYARDA tutuluyor.'}</div>
+            <table class="mu-tablo" style="font-size:12.5px">
+              <tr><th style="width:50%;${ag ? 'background:#fee2e2' : ''}">Ortak ağ klasöründe ise ${ag ? '(şu anki durum)' : ''}</th><th style="${ag ? '' : 'background:#fef3c7'}">Kendi bilgisayarında ise ${ag ? '' : '(şu anki durum)'}</th></tr>
+              <tr><td>✔ Tüm bilgisayarlar aynı kayıtları görür, robot herkesin işini hesaba katar.</td><td>✖ Kayıtları yalnızca bu bilgisayar görür; başka bilgisayardaki program kendi ayrı kayıtlarını tutar.</td></tr>
+              <tr><td>✖ Ağ veya sunucu kapalıyken program açılmaz, kayıt yapılamaz (uyarı verir).</td><td>✔ Ağ olmadan da çalışır.</td></tr>
+              <tr><td>⚠ Aynı anda kayıtta program kilitler ve birleştirir; nadiren "tekrar deneyin" der.</td><td>✔ Çakışma olmaz (tek kullanıcı).</td></tr>
+              <tr><td>✔ Sunucu yedeklemesi varsa veriler güvendedir.</td><td>✖ Disk arızası/format/kayıpta veriler gider; düzenli olarak <b>Veri Gönder</b> ile yedek alın.</td></tr>
+              <tr><td>⚠ Her bilgisayarda aynı ağ yolu (\\\\SUNUCU\\...) seçilmeli.</td><td>⚠ Sonradan ortak klasöre geçerken bu bilgisayardaki veriler oraya kopyalanmalı (Klasörü Değiştir).</td></tr>
+            </table>
+            <div style="margin-top:8px;font-size:13px"><b>Şu an bu klasörü kullanan diğer bilgisayarlar:</b>
+              ${aktif.length ? aktif.map(o => `<div>• ${esc(o.pc)}${o.kullanici ? ' (' + esc(o.kullanici) + ')' : ''}</div>`).join('') : ' <span style="color:#6b7280">yok</span>'}</div>
+            <details style="margin-top:10px" open><summary style="cursor:pointer;font-weight:700;color:#002D72">Ortak kullanım kuralları</summary>${ORTAK_KURALLAR}</details>
             <div class="mu-hata" id="muHata"></div>
             <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="mu-btn gri" id="muKapat">Kapat</button>
             <button class="mu-btn sari" id="muAc">Klasörü Aç</button>${yonetici ? '<button class="mu-btn" id="muDegistir">Klasörü Değiştir</button>' : ''}</div>`);
+        p.querySelector('.mu-kutu').style.maxWidth = '680px';
         p.querySelector('#muKapat').onclick = () => p.remove();
         p.querySelector('#muAc').onclick = () => M.klasoruAc();
         const d = p.querySelector('#muDegistir');
         if (d) d.onclick = async () => {
+            if (aktif.length && !confirm(`Şu an ${aktif.length} bilgisayar bu klasörü kullanıyor. Klasörü yalnızca bu bilgisayar için değiştirmek kayıtların bölünmesine yol açabilir. Devam edilsin mi?`)) return;
             const s = await M.klasorDegistir();
             if (s && s.durum === 'hata') p.querySelector('#muHata').textContent = s.mesaj;
             else if (s && s.durum === 'ayni') p.querySelector('#muHata').textContent = 'Bu zaten mevcut veri klasörü.';
         };
+    };
+
+    // Başka bilgisayarda yapılan değişiklikleri haber ver
+    const degisiklikIzle = () => {
+        setInterval(() => {
+            if (!M.dosyaDegistiMi('isyonetim.xlsx') || document.getElementById('muYenileBant')) return;
+            const b = document.createElement('div');
+            b.id = 'muYenileBant';
+            b.style.cssText = 'position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:2147483645;background:#002D72;color:#fff;padding:10px 16px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;font-size:14px';
+            b.innerHTML = '<i class="fa-solid fa-rotate" style="color:#FBB03B"></i> Başka bir bilgisayarda kayıtlar güncellendi. <button class="mu-btn sari" style="padding:6px 12px">Yenile</button>';
+            b.querySelector('button').onclick = () => location.reload();
+            document.body.appendChild(b);
+        }, 30000);
     };
 
     const personelAktar = async () => {
@@ -566,7 +608,7 @@
         return isNaN(d) ? null : d;
     };
     const raporKayitlari = () => {
-        const wb = XLSX.read(M.dosyaOku('isyonetim.xlsx'), { type: 'base64' });
+        const wb = XLSX.read(M.dosyaOku('isyonetim.xlsx', true), { type: 'base64' });
         const s = sayfaBul(wb, 'kayitlar');
         let liste = s ? XLSX.utils.sheet_to_json(wb.Sheets[s]) : [];
         let k = null; try { k = JSON.parse(sessionStorage.getItem('loggedInUser')); } catch { }
@@ -682,6 +724,11 @@
         btn('muGonderBtn', 'fa-envelope', 'Veri Gönder', veriGonder);
         btn('muSifreBtn', 'fa-key', 'Şifrem', sifreDegistirGoster);
         btn('muKlasorBtn', 'fa-folder-open', 'Veri Klasörü', () => veriKlasoruGoster(!!(kullanici && kullanici.yonetici)));
+        {
+            const k = document.getElementById('muKlasorBtn');
+            k.title = M.agKlasoruMu() ? 'Dikkat: Ortak ağ klasörü kullanılıyor. Kuralları okuyun.' : 'Dikkat: Veriler yalnızca bu bilgisayarda. Ayrıntı için tıklayın.';
+            k.insertAdjacentHTML('beforeend', '<span class="mu-uyari-nokta mu-yanson">!</span>');
+        }
     };
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -698,6 +745,7 @@
             const app = document.getElementById('main-app-wrapper');
             if (app && getComputedStyle(app).display !== 'none') {
                 ustButonlariEkle(); arsivRaporButonu();
+                if (!window.__muIzleme) { window.__muIzleme = true; degisiklikIzle(); try { M.oturumKullanici(JSON.parse(sessionStorage.getItem('loggedInUser')).username); } catch { } }
                 if (document.getElementById('robotKutu') && typeof window.robotOneriGoster === 'function') { robotModuKur(); clearInterval(kontrol); }
             }
         }, 400);

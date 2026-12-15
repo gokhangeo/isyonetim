@@ -87,6 +87,14 @@ ipcMain.handle('excelSec', async (e) => {
   return fs.readFileSync(sonuc.filePaths[0]).toString('base64');
 });
 
+ipcMain.on('agSurucusuMu', (e, harf) => {
+  let sonuc = false;
+  if (process.platform === 'win32') {
+    try { sonuc = /DriveType=4/.test(require('child_process').execSync(`wmic logicaldisk where "DeviceID='${harf.replace(/[^A-Za-z:]/g, '')}'" get DriveType /value`, { encoding: 'utf8', timeout: 4000 })); } catch { }
+  }
+  e.returnValue = sonuc;
+});
+
 ipcMain.handle('pdfKaydet', async (e, html, varsayilanAd) => {
   const sahip = BrowserWindow.fromWebContents(e.sender);
   const sonuc = await dialog.showSaveDialog(sahip, {

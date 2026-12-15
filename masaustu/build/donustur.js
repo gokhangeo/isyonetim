@@ -13,6 +13,11 @@ const degistir = (eski, yeni, zorunlu = true) => {
   s = s.replace(eski, yeni);
 };
 
+// Ortak klasör: kayıt eklemeden/silmeden önce başka bilgisayarın yaptığı değişiklikleri al
+const TAZELE = "if (window.masaustu.dosyaDegistiMi('isyonetim.xlsx')) { originalWorkbook = XLSX.read(window.masaustu.dosyaOku('isyonetim.xlsx'), { type: 'base64' }); }\n                ";
+degistir("updateSyncStatus('status-syncing', 'Yeni kayıt ekleniyor...');\n\n            try {\n                ", "updateSyncStatus('status-syncing', 'Yeni kayıt ekleniyor...');\n\n            try {\n                " + TAZELE);
+degistir("updateSyncStatus('status-syncing', 'Kayıt siliniyor...');\n             \n            try {\n                ", "updateSyncStatus('status-syncing', 'Kayıt siliniyor...');\n             \n            try {\n                " + TAZELE);
+
 // Dış kaynaklar -> program içindeki kopyalar
 degistir(/<script src="https:\/\/cdn\.tailwindcss\.com"><\/script>/, '<link rel="stylesheet" href="vendor/tailwind.css">');
 degistir(/<script src="https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\/[^"]+"><\/script>/, '<script src="vendor/xlsx.full.min.js"></script>');
