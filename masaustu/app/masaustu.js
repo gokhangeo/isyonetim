@@ -149,7 +149,7 @@
         .mu-robot-mod button{border:1px solid #cbd5e1;background:#fff;color:#334155;padding:4px 14px;border-radius:999px!important;font-weight:700;cursor:pointer}
         .mu-robot-mod button.secili{background:#002D72;color:#fff;border-color:#002D72}
         body.mu-otomatik #robotUygulaBtn{display:none!important}
-        #muUnuttum{display:block;margin-top:10px;font-size:13px;color:#002D72;text-decoration:underline;cursor:pointer;text-align:center}`;
+        #muUnuttum{display:block;margin-top:12px;font-size:14px;font-weight:600;color:#FBB03B;text-decoration:underline;cursor:pointer;text-align:center}#muUnuttum:hover{color:#fff}`;
     document.head.appendChild(stil);
 
     const pencere = (html) => {
@@ -292,7 +292,7 @@
 
     const sifremiUnuttumGoster = () => {
         const kisiler = M.kullaniciListesi();
-        const p = pencere(`<h2><i class="fa-solid fa-unlock-keyhole"></i> Şifremi / Kullanıcı Adımı Unuttum</h2>
+        const p = pencere(`<h2><i class="fa-solid fa-unlock-keyhole"></i> Şifremi Unuttum</h2>
             <p>Bu bilgisayardaki kullanıcılar aşağıda listelenir. Şifrenizi sıfırlamak için <b>Bilgisayar Kodu</b>'nu program sahibine
             veya yöneticinize iletin; size <b>bugüne özel</b> bir Şifre Sıfırlama Kodu verilecektir.
             Bir yönetici, Kullanıcılar ekranından da şifrenizi yenileyebilir.</p>
@@ -556,6 +556,112 @@
         };
     };
 
+    // ---------- Aylık rapor (PDF) ----------
+    const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+    const tarihCoz = (t) => {
+        if (t == null || t === '') return null;
+        if (typeof t === 'number') return new Date(Math.round((t - 25569) * 86400000));
+        const m = String(t).match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
+        const d = m ? new Date(+m[3], +m[2] - 1, +m[1]) : new Date(t);
+        return isNaN(d) ? null : d;
+    };
+    const raporKayitlari = () => {
+        const wb = XLSX.read(M.dosyaOku('isyonetim.xlsx'), { type: 'base64' });
+        const s = sayfaBul(wb, 'kayitlar');
+        let liste = s ? XLSX.utils.sheet_to_json(wb.Sheets[s]) : [];
+        let k = null; try { k = JSON.parse(sessionStorage.getItem('loggedInUser')); } catch { }
+        if (k && Array.isArray(k.birimler)) liste = liste.filter(r => k.birimler.includes(String(r.Birim || '').trim()));
+        return { liste: liste.map(r => ({ ...r, _t: tarihCoz(r.Tarih) })).filter(r => r._t), kapsam: k && Array.isArray(k.birimler) ? k.birimler.join(', ') : 'Tüm birimler' };
+    };
+    const kisileriAyir = (v) => String(v || '').split(/[\n,;]+/).map(x => x.replace(/\(.*?\)/g, '').trim()).filter(Boolean);
+    const say = (liste, anahtar) => {
+        const m = new Map();
+        liste.forEach(r => (Array.isArray(anahtar(r)) ? anahtar(r) : [anahtar(r)]).forEach(a => {
+            a = String(a || '-').trim() || '-';
+            const v = m.get(a) || { adet: 0, parsel: 0 }; v.adet++; v.parsel += Number(r['Parsel Sayısı']) || 0; m.set(a, v);
+        }));
+        return [...m.entries()].sort((a, b) => b[1].adet - a[1].adet);
+    };
+    const raporHtml = (yil, ay) => {
+        const { liste, kapsam } = raporKayitlari();
+        const buAy = liste.filter(r => r._t.getFullYear() === yil && r._t.getMonth() === ay).sort((a, b) => a._t - b._t);
+        const oy = ay === 0 ? [yil - 1, 11] : [yil, ay - 1];
+        const onceki = liste.filter(r => r._t.getFullYear() === oy[0] && r._t.getMonth() === oy[1]);
+        const parsel = (l) => l.reduce((t, r) => t + (Number(r['Parsel Sayısı']) || 0), 0);
+        const fark = (a, b) => { if (!b) return a ? '<span class="art">yeni</span>' : '—'; const y = Math.round((a - b) / b * 100); return `<span class="${y >= 0 ? 'art' : 'az'}">${y >= 0 ? '▲' : '▼'} %${Math.abs(y)}</span>`; };
+        const kisiler = new Set(buAy.flatMap(r => kisileriAyir(r.Personeller)));
+        const tablo = (baslik, veri, kolon) => {
+            const top = veri.reduce((t, [, v]) => t + v.adet, 0) || 1, mx = Math.max(1, ...veri.map(([, v]) => v.adet));
+            return `<h2>${baslik}</h2><table><thead><tr><th>${kolon}</th><th class="s">İş</th><th class="s">Parsel</th><th class="s">Pay</th><th style="width:30%"></th></tr></thead><tbody>
+            ${veri.map(([a, v]) => `<tr><td>${esc(a)}</td><td class="s">${v.adet}</td><td class="s">${v.parsel}</td><td class="s">%${Math.round(v.adet / top * 100)}</td><td><div class="bar"><i style="width:${v.adet / mx * 100}%"></i></div></td></tr>`).join('') || '<tr><td colspan="5">Kayıt yok</td></tr>'}</tbody></table>`;
+        };
+        const gunler = new Array(new Date(yil, ay + 1, 0).getDate()).fill(0);
+        buAy.forEach(r => gunler[r._t.getDate() - 1]++);
+        const gmx = Math.max(1, ...gunler);
+        return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Aylık Rapor</title><style>
+            *{box-sizing:border-box}body{font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;margin:0;font-size:11px}
+            .ust{background:linear-gradient(120deg,#001a45,#002D72 60%,#0a3d8f);color:#fff;padding:22px 26px;border-radius:14px;display:flex;justify-content:space-between;align-items:flex-end}
+            .ust h1{margin:0;font-size:22px}.ust .ay{color:#FBB03B;font-size:28px;font-weight:800;margin-top:4px}.ust .sag{text-align:right;font-size:10px;opacity:.85;line-height:1.6}
+            .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}
+            .kpi div{border:1px solid #e2e8f0;border-radius:12px;padding:12px;border-top:4px solid #FBB03B}.kpi b{display:block;font-size:24px;color:#002D72}.kpi span{color:#64748b;font-size:10px;text-transform:uppercase;letter-spacing:.5px}
+            .kpi small{display:block;margin-top:3px}.art{color:#15803d;font-weight:700}.az{color:#dc2626;font-weight:700}
+            h2{font-size:13px;color:#002D72;border-bottom:2px solid #FBB03B;padding-bottom:4px;margin:18px 0 6px}
+            table{width:100%;border-collapse:collapse}th{background:#002D72;color:#fff;text-align:left;padding:5px 7px;font-size:10px}td{padding:4px 7px;border-bottom:1px solid #e2e8f0}
+            tr:nth-child(even) td{background:#f8fafc}.s{text-align:right;width:60px}.bar{background:#e2e8f0;border-radius:6px;height:8px}.bar i{display:block;height:8px;background:#FBB03B;border-radius:6px}
+            .iki{display:grid;grid-template-columns:1fr 1fr;gap:16px}.gun{display:flex;align-items:flex-end;gap:2px;height:70px;border-bottom:1px solid #cbd5e1}
+            .gun div{flex:1;background:#002D72;border-radius:3px 3px 0 0;min-height:1px}.gnum{display:flex;gap:2px}.gnum span{flex:1;text-align:center;font-size:7px;color:#94a3b8}
+            .detay td{font-size:9.5px}thead{display:table-header-group}tr{page-break-inside:avoid}
+            .alt{margin-top:18px;font-size:9px;color:#94a3b8;text-align:center}</style></head><body>
+            <div class="ust"><div><h1>İş Yönetim Sistemi · Aylık Faaliyet Raporu</h1><div class="ay">${AYLAR[ay]} ${yil}</div></div>
+            <div class="sag">Kapsam: ${esc(kapsam)}<br>Rapor tarihi: ${new Date().toLocaleString('tr-TR')}</div></div>
+            <div class="kpi">
+              <div><b>${buAy.length}</b><span>Toplam iş</span><small>Önceki aya göre ${fark(buAy.length, onceki.length)}</small></div>
+              <div><b>${parsel(buAy)}</b><span>Toplam parsel</span><small>Önceki aya göre ${fark(parsel(buAy), parsel(onceki))}</small></div>
+              <div><b>${kisiler.size}</b><span>Görev alan personel</span><small>&nbsp;</small></div>
+              <div><b>${new Set(buAy.map(r => r.İş)).size}</b><span>Farklı iş türü</span><small>&nbsp;</small></div></div>
+            <h2>Günlere göre iş dağılımı</h2>
+            <div class="gun">${gunler.map(g => `<div style="height:${g / gmx * 100}%" title="${g}"></div>`).join('')}</div>
+            <div class="gnum">${gunler.map((_, i) => `<span>${i + 1}</span>`).join('')}</div>
+            ${tablo('İş türlerine göre', say(buAy, r => r.İş), 'İş türü')}
+            <div class="iki"><div>${tablo('Birimlere göre', say(buAy, r => r.Birim), 'Birim')}</div>
+            <div>${tablo('Personele göre', say(buAy, r => kisileriAyir(r.Personeller)), 'Personel')}</div></div>
+            <h2>İş listesi (${buAy.length})</h2>
+            <table class="detay"><thead><tr><th>#</th><th>Tarih</th><th>Kayıt No</th><th>Birim</th><th>İş</th><th class="s">Parsel</th><th>Personeller</th></tr></thead><tbody>
+            ${buAy.map((r, i) => `<tr><td>${i + 1}</td><td>${r._t.toLocaleDateString('tr-TR')}</td><td>${esc(r['Kayıt No'])}</td><td>${esc(r.Birim)}</td><td>${esc(r.İş)}</td><td class="s">${esc(r['Parsel Sayısı'] ?? '')}</td><td>${esc(kisileriAyir(r.Personeller).join(', '))}</td></tr>`).join('') || '<tr><td colspan="7">Bu ay kayıt yok</td></tr>'}
+            </tbody></table>
+            <div class="alt">İş Yönetim Sistemi · © Gökhan ELGÜL tarafından tasarlanmıştır.</div></body></html>`;
+    };
+    const aylikRaporGoster = () => {
+        const { liste } = raporKayitlari();
+        const aylar = [...new Set(liste.map(r => r._t.getFullYear() * 12 + r._t.getMonth()))].sort((a, b) => b - a);
+        const simdi = new Date(), bu = simdi.getFullYear() * 12 + simdi.getMonth();
+        if (!aylar.includes(bu)) aylar.unshift(bu);
+        const p = pencere(`<h2><i class="fa-solid fa-file-pdf"></i> Aylık Rapor</h2>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <select id="muRAy" style="flex:1;min-width:160px">${aylar.map(a => `<option value="${a}">${AYLAR[a % 12]} ${Math.floor(a / 12)}</option>`).join('')}</select>
+              <button class="mu-btn sari" id="muRPdf"><i class="fa-solid fa-file-pdf"></i> PDF Kaydet</button>
+              <button class="mu-btn gri" id="muKapat">Kapat</button></div>
+            <iframe id="muRCerceve" style="width:100%;height:62vh;border:1px solid #e2e8f0;border-radius:12px;margin-top:10px;background:#fff"></iframe>`);
+        p.querySelector('.mu-kutu').style.maxWidth = '960px';
+        const sec = () => { const a = +p.querySelector('#muRAy').value; return [Math.floor(a / 12), a % 12]; };
+        const ciz = () => { p.querySelector('#muRCerceve').srcdoc = raporHtml(...sec()); };
+        p.querySelector('#muRAy').onchange = ciz; ciz();
+        p.querySelector('#muKapat').onclick = () => p.remove();
+        p.querySelector('#muRPdf').onclick = async () => {
+            const [y, a] = sec();
+            try { await M.pdfKaydet(raporHtml(y, a), `Aylik_Rapor_${y}_${String(a + 1).padStart(2, '0')}.pdf`); } catch (e) { alert('PDF oluşturulamadı: ' + e.message); }
+        };
+    };
+    const arsivRaporButonu = () => {
+        const liste = document.getElementById('yillikArsivList');
+        if (!liste || document.getElementById('muAylikRaporBtn')) return;
+        const b = document.createElement('button');
+        b.id = 'muAylikRaporBtn'; b.className = 'mu-btn sari'; b.style.width = '100%';
+        b.innerHTML = '<i class="fa-solid fa-file-pdf"></i> Aylık Rapor (PDF)';
+        b.onclick = () => { window.closeYillikArsivModal && window.closeYillikArsivModal(); aylikRaporGoster(); };
+        liste.parentNode.insertBefore(b, liste.nextSibling);
+    };
+
     const ustButonlariEkle = () => {
         const cikis = document.getElementById('logoutBtn');
         if (!cikis || document.getElementById('muKlasorBtn')) return;
@@ -585,13 +691,13 @@
         if (!M.kurulumVar()) { kurulumGoster(); return; }
         const kutu = document.getElementById('login-box');
         if (kutu && !document.getElementById('muUnuttum')) {
-            const a = document.createElement('a'); a.id = 'muUnuttum'; a.textContent = 'Kullanıcı adımı / şifremi unuttum';
+            const a = document.createElement('a'); a.id = 'muUnuttum'; a.textContent = 'Şifremi unuttum';
             a.onclick = sifremiUnuttumGoster; kutu.appendChild(a);
         }
         const kontrol = setInterval(() => {
             const app = document.getElementById('main-app-wrapper');
             if (app && getComputedStyle(app).display !== 'none') {
-                ustButonlariEkle();
+                ustButonlariEkle(); arsivRaporButonu();
                 if (document.getElementById('robotKutu') && typeof window.robotOneriGoster === 'function') { robotModuKur(); clearInterval(kontrol); }
             }
         }, 400);

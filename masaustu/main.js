@@ -87,6 +87,23 @@ ipcMain.handle('excelSec', async (e) => {
   return fs.readFileSync(sonuc.filePaths[0]).toString('base64');
 });
 
+ipcMain.handle('pdfKaydet', async (e, html, varsayilanAd) => {
+  const sahip = BrowserWindow.fromWebContents(e.sender);
+  const sonuc = await dialog.showSaveDialog(sahip, {
+    defaultPath: path.join(app.getPath('documents'), varsayilanAd),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }]
+  });
+  if (sonuc.canceled || !sonuc.filePath) return false;
+  const w = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
+  try {
+    await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    const pdf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'custom', top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 } });
+    fs.writeFileSync(sonuc.filePath, pdf);
+  } finally { w.destroy(); }
+  shell.openPath(sonuc.filePath);
+  return sonuc.filePath;
+});
+
 ipcMain.handle('dosyaKaydetDialog', async (e, base64, varsayilanAd) => {
   const sonuc = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), {
     defaultPath: path.join(app.getPath('documents'), varsayilanAd),
