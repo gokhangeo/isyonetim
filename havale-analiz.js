@@ -6,15 +6,19 @@ export async function login(username,password) {
     });
     const {text} = await response.json();
     if (!response.ok || !text) throw Error('Giriş reddedildi');
-    sessionStorage.setItem('analysisSession',text);
+    return text;
 }
 export function mount(read) {
+    if(document.getElementById('aiPanel')) return;
+    const key='claudeSession:'+read().currentUser.username;
+    document.getElementById('logoutBtn')?.addEventListener('click',()=>sessionStorage.removeItem(key),true);
     const table=document.getElementById('muhendisIsYukuListesi');
     document.getElementById('workloadIsTuruFilter').parentElement.parentElement.insertAdjacentHTML('afterend',`<details id="aiPanel" class="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4" hidden>
   <summary class="cursor-pointer font-semibold text-fb-blue">Claude ile havale analizi</summary>
   <p class="my-2 text-sm">Yukarıdaki filtreler geçerlidir. Claude’a iş türleri, görev grupları ve kodlanmış personel istatistikleri gönderilir. Ortak işler genel toplamda bir kez sayılır.</p>
   <div class="flex flex-wrap gap-2">
     <select id="aiFocus" aria-label="Analiz odağı" class="border rounded p-2 max-w-full"></select>
+    <input id="aiSecret" type="password" autocomplete="off" placeholder="Analiz parolası" aria-label="Cloudflare analiz parolası" class="border rounded p-2 max-w-full">
     <button type="button" id="aiRun" class="rounded bg-blue-700 text-white px-4 py-2">Analiz et</button>
   </div>
   <div id="aiResult" role="status" class="mt-3 whitespace-pre-wrap text-sm"></div>
@@ -27,7 +31,14 @@ export function mount(read) {
             const focus = document.getElementById('aiFocus');
             const output = document.getElementById('aiResult');
             const run = document.getElementById('aiRun');
+            const secret=document.getElementById('aiSecret');
+            function tokenNow(){
+                const t=sessionStorage.getItem(key);
+                return t && Number(t.split('.')[0])>Date.now()+5000 ? t : null;
+            }
             const reset = () => {
+                secret.value='';
+                secret.hidden=!!tokenNow();
                 analysisVersion++;
                 output.textContent = '';
                 run.disabled = false;
@@ -51,18 +62,29 @@ export function mount(read) {
             run.onclick = async () => {
                 if (!analysisURL) return output.textContent = 'Cloudflare Worker adresi henüz tanımlanmadı.';
                 if (!turler.length) return output.textContent = 'Bu filtrelerde kayıt yok.';
-                const token = sessionStorage.getItem('analysisSession');
-                if (!token) return output.textContent = 'Yönetici olarak yeniden giriş yapın.';
                 const version = ++analysisVersion;
                 run.disabled = true;
                 output.textContent = 'Havaleler inceleniyor…';
                 try {
+                    let token=tokenNow();
+                    if(!token){
+                        secret.hidden=false;
+                        const pw=secret.value;
+                        secret.value='';
+                        if(!pw || pw.startsWith('sk-')) return output.textContent='Cloudflare analiz parolanızı girin. API anahtarınızı girmeyin.';
+                        try { token=await login(currentUser.username,pw); }
+                        catch { return output.textContent='Analiz doğrulanamadı. Analiz parolasını ve bağlantınızı kontrol edin.'; }
+                        if(version!==analysisVersion) return;
+                        sessionStorage.setItem(key,token);
+                        secret.hidden=true;
+                    }
                     const response = await fetch(analysisURL, {
                         method:'POST', redirect:'error', signal:AbortSignal.timeout(45000),
                         headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
                         body:JSON.stringify({turler,personel,odak:focus.value})
                     });
                     const {text} = await response.json();
+                    if(response.status===401){sessionStorage.removeItem(key);secret.hidden=false;}
                     if (version === analysisVersion) output.textContent = response.ok
                         ? text.replace(/\bP\d+\b/g,id=>names.get(id)||id) : text;
                 } catch {
@@ -74,5 +96,7 @@ export function mount(read) {
         }
 
     new MutationObserver(refreshAnalysis).observe(table,{childList:true});
-    if (table.children.length) refreshAnalysis();
+    refreshAnalysis();
+    const panel=document.getElementById('aiPanel');
+    new ResizeObserver(()=>{const box=panel.closest('.accordion-content');if(box?.style.maxHeight && box.style.maxHeight!=='0px')box.style.maxHeight=box.scrollHeight+'px';}).observe(panel);
 }
