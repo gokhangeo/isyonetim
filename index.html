@@ -1337,10 +1337,6 @@
             });
         };
 
-                        import('./havale-analiz.js?v=3').then(m => {
-            window.mountHavale=()=>{ if(currentUser?.role==='admin') m.mount(()=>({currentUser,globalIsYuku,globalIsTuru,rGrup})); };
-            window.mountHavale();
-        }).catch(()=>console.warn('Analiz paneli yüklenemedi.'));
         const handleLogin = () => {
             const usernameInput = document.getElementById('username');
             const passwordInput = document.getElementById('password');
@@ -1363,7 +1359,6 @@
                 }
 
                 showMainApp();
-                window.mountHavale?.();
             } else {
                 loginError.textContent = 'Kullanıcı adı veya şifre hatalı!';
                 loginBox.classList.add('shake');
