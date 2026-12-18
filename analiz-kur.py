@@ -1,7 +1,7 @@
-"""Çalıştırma: python3 analiz-kur.py https://isim.hesap.workers.dev"""
+"""Çalıştırma: python3 analiz-kur.py"""
 from pathlib import Path
 import sys, re
-url = sys.argv[1].rstrip('/') if len(sys.argv)==2 else ''
+url = sys.argv[1].rstrip('/') if len(sys.argv)==2 else 'https://isyonetim-ai.gokhantkgm44.workers.dev'
 if not re.fullmatch(r'https://[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev',url):
     sys.exit('Worker adresini kontrol edin.')
 path = Path(__file__).with_name('index.html')
