@@ -1,0 +1,40 @@
+        import('./havale-analiz.js?v=3').then(m => {
+            window.mountHavale=()=>{ if(currentUser?.role==='admin') m.mount(()=>({currentUser,globalIsYuku,globalIsTuru,rGrup})); };
+            window.mountHavale();
+        }).catch(()=>console.warn('Analiz paneli yüklenemedi.'));
+        const handleLogin = () => {
+            const usernameInput = document.getElementById('username');
+            const passwordInput = document.getElementById('password');
+            const loginError = document.getElementById('login-error');
+            const loginBox = document.getElementById('login-box');
+            const rememberMe = document.getElementById('rememberMe').checked;
+             
+            const username = usernameInput.value.toLowerCase().trim();
+            const user = users[username];
+
+            if (user && user.password === passwordInput.value) {
+                const userData = { username, role: user.role, ilce: user.ilce, personelBirimAdi: user.personelBirimAdi };
+                currentUser = userData;
+                sessionStorage.setItem('loggedInUser', JSON.stringify(userData));
+                 
+                if (rememberMe) {
+                    localStorage.setItem('rememberedUser', username);
+                } else {
+                    localStorage.removeItem('rememberedUser');
+                }
+
+                showMainApp();
+                window.mountHavale?.();
+            } else {
+                loginError.textContent = 'Kullanıcı adı veya şifre hatalı!';
+                loginBox.classList.add('shake');
+                setTimeout(() => {
+                    loginBox.classList.remove('shake');
+                }, 500);
+            }
+        };
+
+        const handleLogout = () => {
+            sessionStorage.removeItem('loggedInUser');
+            window.location.reload();
+        };
