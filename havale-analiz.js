@@ -9,12 +9,12 @@ export async function login(username,password) {
     return text;
 }
 export function mount(read) {
-    if(document.getElementById('aiPanel')) return;
+    if(read().currentUser?.role !== 'admin' || document.getElementById('aiPanel')) return;
     const key='claudeSession:'+read().currentUser.username;
     document.getElementById('logoutBtn')?.addEventListener('click',()=>sessionStorage.removeItem(key),true);
     const table=document.getElementById('muhendisIsYukuListesi');
     document.getElementById('workloadIsTuruFilter').parentElement.parentElement.insertAdjacentHTML('afterend',`<details id="aiPanel" class="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4" hidden>
-  <summary class="cursor-pointer font-semibold text-fb-blue">Claude ile havale analizi</summary>
+  <summary class="cursor-pointer font-semibold text-fb-blue">✦ Yapay Zekâ · Claude ile havale analizi</summary>
   <p class="my-2 text-sm">Yukarıdaki filtreler geçerlidir. Claude’a iş türleri, görev grupları ve kodlanmış personel istatistikleri gönderilir. Ortak işler genel toplamda bir kez sayılır.</p>
   <div class="flex flex-wrap gap-2">
     <select id="aiFocus" aria-label="Analiz odağı" class="border rounded p-2 max-w-full"></select>
@@ -98,5 +98,20 @@ export function mount(read) {
     new MutationObserver(refreshAnalysis).observe(table,{childList:true});
     refreshAnalysis();
     const panel=document.getElementById('aiPanel');
-    new ResizeObserver(()=>{const box=panel.closest('.accordion-content');if(box?.style.maxHeight && box.style.maxHeight!=='0px')box.style.maxHeight=box.scrollHeight+'px';}).observe(panel);
+    const header=document.querySelector('#main-app-wrapper header');
+    if(header){
+        const shortcut=document.createElement('button');
+        shortcut.id='aiShortcut';
+        shortcut.type='button';
+        shortcut.textContent='✦  Yapay Zekâ ile Havale Analizi  ↓';
+        shortcut.style.cssText='display:block;width:100%;padding:11px 16px;background:#164a79;color:white;font-size:15px;font-weight:700;border-bottom:3px solid #ffca28;cursor:pointer';
+        shortcut.setAttribute('aria-controls','aiPanel');
+        shortcut.onclick=()=>{
+            panel.open=true;
+            panel.scrollIntoView({block:'center'});
+            panel.querySelector('summary').focus({preventScroll:true});
+        };
+        header.after(shortcut);
+    }
+    if(typeof ResizeObserver!=='undefined') new ResizeObserver(()=>{const box=panel.closest('.accordion-content');if(box?.style.maxHeight && box.style.maxHeight!=='0px')box.style.maxHeight=box.scrollHeight+'px';}).observe(panel);
 }
