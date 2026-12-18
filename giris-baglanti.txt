@@ -1,0 +1,57 @@
+        const analysisModule = import('./havale-analiz.js').then(mod => {
+            mod.mount(() => ({currentUser,globalIsYuku,globalIsTuru,rGrup}));
+            return mod;
+        }).catch(() => null);
+        let signingIn = false;
+        const handleLogin = async () => {
+            const usernameInput = document.getElementById('username');
+            const passwordInput = document.getElementById('password');
+            const loginError = document.getElementById('login-error');
+            const loginBox = document.getElementById('login-box');
+            const rememberMe = document.getElementById('rememberMe').checked;
+             
+            const username = usernameInput.value.toLowerCase().trim();
+            const user = users[username];
+
+            if (signingIn) return;
+            sessionStorage.removeItem('analysisSession');
+            let allowed = false;
+            if (user?.role === 'admin') {
+                signingIn = true;
+                try {
+                    const mod = await analysisModule;
+                    if (!mod) throw Error();
+                    await mod.login(username,passwordInput.value);
+                    passwordInput.value = '';
+                    allowed = true;
+                } catch {
+                    loginError.textContent = 'Yönetici girişi başarısız. Bilgileri ve bağlantıyı kontrol edin.';
+                    return;
+                } finally { signingIn = false; }
+            } else allowed = user && user.password === passwordInput.value;
+            if (allowed) {
+                const userData = { username, role: user.role, ilce: user.ilce, personelBirimAdi: user.personelBirimAdi };
+                currentUser = userData;
+                sessionStorage.setItem('loggedInUser', JSON.stringify(userData));
+                 
+                if (rememberMe) {
+                    localStorage.setItem('rememberedUser', username);
+                } else {
+                    localStorage.removeItem('rememberedUser');
+                }
+
+                showMainApp();
+            } else {
+                loginError.textContent = 'Kullanıcı adı veya şifre hatalı!';
+                loginBox.classList.add('shake');
+                setTimeout(() => {
+                    loginBox.classList.remove('shake');
+                }, 500);
+            }
+        };
+
+        const handleLogout = () => {
+            sessionStorage.removeItem('analysisSession');
+            sessionStorage.removeItem('loggedInUser');
+            window.location.reload();
+        };
